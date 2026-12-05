@@ -10,6 +10,9 @@ on:
         required: false
         default: ''
 
+permissions:
+  contents: write
+
 concurrency:
   group: notify
   cancel-in-progress: false
@@ -38,3 +41,19 @@ jobs:
           TEST_NAME: ${{ github.event.inputs.test_name }}
           KAKAO_PFID: ${{ secrets.KAKAO_PFID }}
           KAKAO_TEMPLATE_ID: ${{ secrets.KAKAO_TEMPLATE_ID }}
+      - name: 캘린더 일정 갱신
+        if: ${{ github.event.inputs.test_name == '' || github.event.inputs.test_name == null }}
+        run: |
+          node scripts/make-ics.mjs
+          if [ -n "$(git status --porcelain docs/bamb.ics)" ]; then
+            git config user.name "bamb-bot"
+            git config user.email "bamb-bot@users.noreply.github.com"
+            git add docs/bamb.ics
+            git commit -m "캘린더 일정 갱신"
+            git pull --rebase -q || true
+            git push
+          fi
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          APP_URL: ${{ secrets.APP_URL }}

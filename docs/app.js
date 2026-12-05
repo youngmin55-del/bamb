@@ -26,6 +26,10 @@
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const appUrl = location.origin + location.pathname.replace(/index\.html$/, '');
+  const calHttps = appUrl + 'bamb.ics';
+  const calWebcal = calHttps.replace(/^https?:/, 'webcal:');
+  const calGoogle = 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(calWebcal);
+  const calState = { get: () => { try { return localStorage.getItem('bamb_cal'); } catch { return null; } }, set: (v) => { try { localStorage.setItem('bamb_cal', v); } catch {} } };
 
   let token = null, state = null, tab = 'vote', adminMembers = null, deferredPrompt = null, skew = 0;
   const now = () => Date.now() + skew;
@@ -340,9 +344,10 @@
     if (!games.length) {
       $('#view').innerHTML = motiveStrip() + `<div class="empty">예정된 경기가 없어요<br><small>${state.me.is_admin ? '관리 탭에서 투표를 올려 주세요' : '운영진이 투표를 올리면 알려드릴게요'}</small></div>`;
     } else {
-      $('#view').innerHTML = motiveStrip() + games.map(gameCard).join('');
+      $('#view').innerHTML = motiveStrip() + calPrompt() + games.map(gameCard).join('');
     }
     $('#goRec')?.addEventListener('click', () => { tab = 'rec'; render(); window.scrollTo(0, 0); });
+    bindCal();
     $$('.choice').forEach((b) => b.addEventListener('click', () => vote(Number(b.dataset.g), b.dataset.s)));
     $$('.proxy button').forEach((b) => b.addEventListener('click', () => proxyVote(Number(b.dataset.g), Number(b.dataset.m), b.dataset.s || null)));
   }
@@ -483,6 +488,27 @@
       </section>`;
   }
 
+  // ----- 캘린더 자동 연동 (한 번 구독하면 새 경기가 자동으로 들어감) -----
+  function calButtons() {
+    const ios = `<a class="btn ${isIOS || !isAndroid ? '' : 'ghost'} cal" data-cal="ios" href="${calWebcal}">🍎 아이폰 캘린더</a>`;
+    const g = `<a class="btn ${isAndroid ? '' : 'ghost'} cal" data-cal="google" href="${calGoogle}" target="_blank" rel="noopener">📅 구글 캘린더</a>`;
+    return `<div class="calbtns">${isAndroid ? g + ios : ios + g}
+      <button class="btn ghost cal" data-copy="${calHttps}">🔗 주소 복사 (기타 캘린더)</button></div>
+      <div class="meta" style="margin-top:8px">한 번만 연결하면 운영진이 경기를 올릴 때마다 내 캘린더에 자동으로 들어가요.
+      삼성 캘린더는 '구글 캘린더'로 연결하면 함께 보여요. (반영까지 몇 시간 걸릴 수 있어요)</div>`;
+  }
+  function bindCal() {
+    $$('[data-cal]').forEach((a) => a.addEventListener('click', () => { calState.set('done'); setTimeout(() => render(), 800); }));
+    $$('.calbtns [data-copy]').forEach((b) => b.addEventListener('click', () => { copyText(b.dataset.copy, b); calState.set('done'); }));
+    $('#calLater')?.addEventListener('click', () => { calState.set('later'); render(); });
+  }
+  function calPrompt() {
+    if (calState.get()) return '';
+    return `<section class="card calp"><b>📅 경기 일정, 내 캘린더에 자동으로 넣을까요?</b>
+      <div class="meta">처음 한 번만 연결하면 끝이에요.</div>${calButtons()}
+      <button class="linkbtn" id="calLater">다음에 할게요 (내 정보 탭에서 언제든 가능)</button></section>`;
+  }
+
   // ----- 내 정보 -----
   function renderMe() {
     const perm = pushOK ? Notification.permission : 'unsupported';
@@ -493,6 +519,7 @@
         <div class="meta">다른 폰이나 재설치 후에는 아래 개인코드로 로그인하세요.</div>
         <div class="code" style="margin-top:12px">${esc(state.me.token)}</div>
       </section>
+      <section class="card"><h2>📅 캘린더 자동 연동 ${calState.get() === 'done' ? '<span class="tag ok">연결함</span>' : ''}</h2>${calButtons()}</section>
       <section class="card"><h2>📲 앱 설치 방법</h2>${installGuide(false)}</section>
       <section class="card"><h2>🔔 앱 알림</h2>
         <div class="meta">상태: ${pushTxt}</div>
@@ -505,6 +532,7 @@
       <section class="card"><button class="btn danger" id="meOut">로그아웃</button></section>`;
     $('#meOn')?.addEventListener('click', enablePush);
     bindInstall();
+    bindCal();
     $('#meTest')?.addEventListener('click', testNotification);
     $('#meResync')?.addEventListener('click', async () => { try { await subscribe(); toast('다시 연결했어요'); render(); } catch (e) { toast(e.message); } });
     $('#meOut').addEventListener('click', () => { if (confirm('로그아웃할까요? 개인코드를 꼭 기억해 두세요.')) { logout(); renderLogin(); } });

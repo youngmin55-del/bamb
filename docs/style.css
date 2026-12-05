@@ -237,3 +237,10 @@ details.hist summary::-webkit-details-marker { display: none; }
 .dl.urgent { background: #2a2410; color: #ffd75a; }
 .login h1 { font-family: 'Archivo Black', 'Pretendard', sans-serif; }
 .namegrid button:active { background: var(--accent); color: #111; }
+
+/* 캘린더 연동 */
+.calbtns { display: grid; gap: 8px; margin-top: 12px; }
+.calbtns .btn { display: block; text-align: center; text-decoration: none; padding: 12px; }
+.card.calp { border-color: #5a4a14; }
+.card.calp b { display: block; font-size: 16px; margin-bottom: 2px; }
+.linkbtn { background: none; border: 0; color: var(--sub); margin-top: 10px; padding: 4px 0; text-decoration: underline; cursor: pointer; font-size: 13px; }
