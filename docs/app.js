@@ -220,15 +220,7 @@
         h += `<div class="notice warn"><b>알림이 차단돼 있어요</b>${isIOS ? '설정 → 알림 → 뱀브출석 → 알림 허용' : '설정 → 앱 → 뱀브출석(또는 Chrome) → 알림 허용'} 후 앱을 다시 열어 주세요.</div>`;
       }
     }
-    if (token && state && !state.me.phone) {
-      h += `<div class="notice"><b>💬 카카오톡 알림 받을 번호</b>투표를 놓쳤을 때 마감 전 카카오톡으로 알려드려요.
-        <div class="row"><input id="phIn" class="ph" type="tel" inputmode="numeric" placeholder="010-0000-0000"><button class="btn small" id="phSave">저장</button></div></div>`;
-    }
     $('#banner').innerHTML = h;
-    $('#phSave')?.addEventListener('click', async () => {
-      try { await api('set_my_phone', { p_token: token, p_phone: $('#phIn').value }); toast('저장했어요'); await refresh(); }
-      catch (e) { toast(e.message); }
-    });
     $('#openExt')?.addEventListener('click', () => {
       const url = location.href;
       if (isKakao) location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url);
@@ -388,11 +380,6 @@
         <div class="meta">다른 폰이나 재설치 후에는 아래 개인코드로 로그인하세요.</div>
         <div class="code" style="margin-top:12px">${esc(state.me.token)}</div>
       </section>
-      <section class="card form"><h2>💬 카카오톡 알림 번호</h2>
-        <div class="meta">마감 전까지 투표를 안 하면 이 번호의 카카오톡으로 알림이 가요.</div>
-        <input id="mePh" type="tel" inputmode="numeric" value="${esc(state.me.phone || '')}" placeholder="010-0000-0000" style="margin-top:10px">
-        <div class="actions"><button class="btn ghost" id="mePhSave">저장</button></div>
-      </section>
       <section class="card"><h2>🔔 앱 알림</h2>
         <div class="meta">상태: ${pushTxt}</div>
         <div class="form"><div class="actions">
@@ -403,10 +390,6 @@
       </section>
       <section class="card"><button class="btn danger" id="meOut">로그아웃</button></section>`;
     $('#meOn')?.addEventListener('click', enablePush);
-    $('#mePhSave').addEventListener('click', async () => {
-      try { await api('set_my_phone', { p_token: token, p_phone: $('#mePh').value }); toast('저장했어요'); await refresh(); }
-      catch (e) { toast(e.message); }
-    });
     $('#meTest')?.addEventListener('click', testNotification);
     $('#meResync')?.addEventListener('click', async () => { try { await subscribe(); toast('다시 연결했어요'); render(); } catch (e) { toast(e.message); } });
     $('#meOut').addEventListener('click', () => { if (confirm('로그아웃할까요? 개인코드를 꼭 기억해 두세요.')) { logout(); renderLogin(); } });
@@ -440,7 +423,7 @@
         <label>장소</label><input id="gPlace" placeholder="예: 기장 드림볼파크">
         <label>투표 마감</label><input type="datetime-local" id="gDl" value="${deadlineFor(sat)}">
         <div class="actions"><button class="btn" id="gSave">투표 올리기</button></div>
-        <div class="meta" style="margin-top:8px">올리면 팀원 전체에게 앱 알림이 가고, 미투표자에게는 마감 24시간·3시간 전에 앱 알림과 카카오톡이 다시 가요.</div>
+        <div class="meta" style="margin-top:8px">올리면 팀원 전체에게 앱 알림이 가고, 미투표자에게는 마감 24시간·3시간 전에 알림이 다시 가요.</div>
       </section>
 
       <section class="card"><h2>📅 예정 경기</h2>
@@ -457,18 +440,17 @@
       <section class="card form"><h2>👥 회원 (${ms.length}명 · 알림 켬 ${ms.length - noPush.length}명)</h2>
         ${noPush.length ? `<div class="notice warn" style="margin-top:10px"><b>알림 안 켠 회원 ${noPush.length}명</b>${noPush.map((m) => esc(m.name)).join(', ')}
           <div class="row"><button class="btn small" id="copyNoPush">독려 메시지 복사</button></div></div>` : ''}
-        <label>회원 추가 (한 줄에 한 명 · 이름 뒤에 휴대폰 번호)</label>
-        <textarea id="newNames" placeholder="홍길동 010-1234-5678&#10;김철수 010-2345-6789"></textarea>
+        <label>회원 추가 (줄바꿈으로 여러 명)</label>
+        <textarea id="newNames" placeholder="홍길동&#10;김철수"></textarea>
         <div class="actions"><button class="btn" id="addNames">추가</button></div>
         <div class="mlist" style="margin-top:12px">${adminMembers.map((m) => `
           <div class="m"><div class="l"><b>${esc(m.name)}</b>${m.is_admin ? '<span class="tag">운영진</span>' : ''}${!m.active ? '<span class="tag x">탈퇴</span>' : ''}
             ${m.active ? (m.push ? '<span class="tag ok">알림✓</span>' : m.claimed ? '<span class="tag x">알림✗</span>' : '<span class="tag">미가입</span>') : ''}
-            <small>${m.phone ? esc(m.phone.replace(/(\d{3})(\d{3,4})(\d{4})/, '$1-$2-$3')) : '<span style="color:var(--no)">번호 없음</span>'} · 코드 ${esc(m.token)}</small></div>
+            <small>개인코드 ${esc(m.token)}</small></div>
             <div class="r"><select class="btn small ghost" data-mid="${m.id}">
               <option value="">관리 ▾</option>
               <option value="link">개인 링크 보내기</option>
               <option value="rename">이름 변경</option>
-              <option value="phone">휴대폰 번호</option>
               <option value="admin">${m.is_admin ? '운영진 해제' : '운영진 지정'}</option>
               <option value="active">${m.active ? '탈퇴 처리' : '복귀'}</option>
               <option value="reset">기기 초기화(새 코드)</option>
