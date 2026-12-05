@@ -135,3 +135,10 @@ details.names summary::-webkit-details-marker { display: none; }
 .choice.no:not(.on) { color: var(--text); }
 details.names summary u { text-decoration: none; color: var(--text); margin-left: 4px; }
 .notice .row input.ph { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); }
+
+details.guide { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+details.guide summary { cursor: pointer; font-weight: 700; list-style: none; }
+details.guide summary::-webkit-details-marker { display: none; }
+details.guide summary::after { content: ' ▾'; color: var(--sub); }
+details.guide[open] summary::after { content: ' ▴'; }
+details.guide ol { margin: 6px 0; }

@@ -186,6 +186,31 @@
     if (state) toast(`${state.me.name}님 환영해요!`);
   }
 
+  // ---------- 설치 안내 (아이폰·안드로이드 모두) ----------
+  function installGuide(withTitle) {
+    const B = (t) => `<b style="display:inline">${t}</b>`;
+    const ios = `<details class="guide" ${isIOS || (!isIOS && !isAndroid) ? 'open' : ''}><summary>🍎 아이폰</summary>
+      <ol><li>${B('Safari')}로 이 페이지 열기</li>
+      <li>아래쪽 ${B('공유 버튼 □↑')} → ${B('홈 화면에 추가')}</li>
+      <li>홈 화면의 ${B('뱀브출석')} 아이콘으로 열고 ${B('알림 켜기')}</li></ol>
+      <div class="meta">iOS 16.4 이상 · 홈 화면 아이콘으로 열어야 알림이 와요</div></details>`;
+    const and = `<details class="guide" ${isAndroid ? 'open' : ''}><summary>🤖 안드로이드</summary>
+      <ol><li>${B('Chrome')}으로 이 페이지 열기</li>
+      <li>${deferredPrompt ? `아래 ${B('앱 설치')} 버튼` : `오른쪽 위 ${B('⋮')} → ${B('앱 설치')} (또는 홈 화면에 추가)`}</li>
+      <li>바탕화면 ${B('뱀브출석')} 아이콘으로 열고 ${B('알림 켜기')}</li></ol>
+      <div class="meta">알림이 안 오면: 설정 → 애플리케이션 → Chrome → 알림 허용, 배터리 절전 앱에서 Chrome 빼기</div>
+      ${deferredPrompt ? '<div class="row"><button class="btn small" id="install">앱 설치</button></div>' : ''}</details>`;
+    return `<div class="notice info">${withTitle ? '<b>📲 앱 설치 방법</b>' : ''}${isAndroid ? and + ios : ios + and}
+      ${token ? `<div class="meta" style="margin-top:8px">다시 로그인하라고 나오면 개인코드 ${B(esc(token))} 입력</div>` : ''}</div>`;
+  }
+
+  function bindInstall() {
+    $$('#install').forEach((b) => b.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; render();
+    }));
+  }
+
   // ---------- 설치·알림 배너 ----------
   function renderBanner() {
     let h = '';
@@ -195,20 +220,9 @@
         ${isIOS ? '오른쪽 아래 <b style="display:inline">⋯</b> → <b style="display:inline">다른 브라우저로 열기</b>(Safari)를 눌러 주세요.' : ''}
         <div class="row"><button class="btn small" id="openExt">${isIOS ? 'Safari' : 'Chrome'}로 열기</button></div></div>`;
     } else if (!standalone) {
-      if (isIOS) {
-        h += `<div class="notice info"><b>📲 아이폰: 홈 화면에 추가해야 알림이 와요</b>
-          <ol><li>아래쪽(또는 주소창 옆) <b style="display:inline">공유 버튼</b> □↑</li>
-          <li><b style="display:inline">홈 화면에 추가</b> → 추가</li>
-          <li>홈 화면의 <b style="display:inline">뱀브출석</b> 아이콘으로 열고 ‘알림 켜기’</li></ol>
-          ${token ? `<div class="meta" style="margin-top:8px">혹시 다시 로그인하라고 나오면 개인코드 <b style="display:inline">${esc(token)}</b> 입력</div>` : ''}</div>`;
-      } else if (deferredPrompt) {
-        h += `<div class="notice info"><b>📲 앱으로 설치하면 더 편해요</b>홈 화면에 아이콘이 생기고 알림을 받을 수 있어요.
-          <div class="row"><button class="btn small" id="install">앱 설치</button></div></div>`;
-      } else if (isAndroid) {
-        h += `<div class="notice info"><b>📲 앱으로 설치하기</b>Chrome 오른쪽 위 ⋮ → <b style="display:inline">앱 설치</b> 또는 <b style="display:inline">홈 화면에 추가</b></div>`;
-      }
+      h += installGuide(true);
     }
-    if (token && !inApp) {
+  if (token && !inApp) {
       if (isIOS && !standalone) {
         // 홈 화면 앱에서만 알림 가능 — 위 안내로 충분
       } else if (!pushOK) {
@@ -227,10 +241,7 @@
       else if (isAndroid) location.href = `intent://${url.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`;
       else shareText(url);
     });
-    $('#install')?.addEventListener('click', async () => {
-      if (!deferredPrompt) return;
-      deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; renderBanner();
-    });
+    bindInstall();
     $('#pushOn')?.addEventListener('click', enablePush);
   }
 
@@ -380,6 +391,7 @@
         <div class="meta">다른 폰이나 재설치 후에는 아래 개인코드로 로그인하세요.</div>
         <div class="code" style="margin-top:12px">${esc(state.me.token)}</div>
       </section>
+      <section class="card"><h2>📲 앱 설치 방법</h2>${installGuide(false)}</section>
       <section class="card"><h2>🔔 앱 알림</h2>
         <div class="meta">상태: ${pushTxt}</div>
         <div class="form"><div class="actions">
@@ -390,6 +402,7 @@
       </section>
       <section class="card"><button class="btn danger" id="meOut">로그아웃</button></section>`;
     $('#meOn')?.addEventListener('click', enablePush);
+    bindInstall();
     $('#meTest')?.addEventListener('click', testNotification);
     $('#meResync')?.addEventListener('click', async () => { try { await subscribe(); toast('다시 연결했어요'); render(); } catch (e) { toast(e.message); } });
     $('#meOut').addEventListener('click', () => { if (confirm('로그아웃할까요? 개인코드를 꼭 기억해 두세요.')) { logout(); renderLogin(); } });
