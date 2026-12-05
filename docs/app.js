@@ -513,6 +513,51 @@
     return d.toISOString().slice(0, 10) + 'T21:00';
   }
 
+  // ----- 연간 출석 · 총회 시상 -----
+  let yearSel = null;
+  async function loadYear(y) {
+    const k = new Date(now() + 9 * 3600e3);
+    const def = k.getUTCMonth() === 0 ? k.getUTCFullYear() - 1 : k.getUTCFullYear();  // 1월엔 지난해(총회 기준)
+    yearSel = y || yearSel || def;
+    let r;
+    try { r = await api('admin_year_stats', { p_token: token, p_year: yearSel }); } catch (e) { $('#yrBody').innerHTML = `<div class="meta">${esc(e.message)}</div>`; return; }
+    if (!$('#yrSel')) return;
+    const years = [...new Set([def, k.getUTCFullYear(), ...r.years])].sort((a, b) => b - a);
+    $('#yrSel').innerHTML = years.map((v) => `<option value="${v}" ${v === yearSel ? 'selected' : ''}>${v}년</option>`).join('');
+    $('#yrSel').onchange = () => loadYear(Number($('#yrSel').value));
+    $('#yrInfo').textContent = `끝난 경기 ${r.games}회 기준 (1~12월 누적)`;
+    const N = r.games;
+    const rows = r.rows.map((x) => ({ ...x, none: Math.max(0, N - x.responded), rate: N ? Math.round((x.attended / N) * 100) : 0 }));
+    rows.forEach((x) => { x.rank = 1 + rows.filter((o) => o.attended > x.attended || (o.attended === x.attended && o.responded > x.responded)).length; });
+    const award = rows.filter((x) => x.rank <= 3 && x.attended > 0);
+    const medal = { 1: '🥇', 2: '🥈', 3: '🥉' };
+    const tie = (x) => rows.filter((o) => o.rank === x.rank).length > 1 ? ' (공동)' : '';
+    const nm = (x) => `${x.back_no != null ? `<span class="no">${x.back_no}</span>` : ''}${esc(x.name)}`;
+    if (!N) { $('#yrBody').innerHTML = `<div class="meta" style="margin-top:10px">${yearSel}년에 끝난 경기가 아직 없어요. 경기가 끝날 때마다 자동으로 누적돼요.</div>`; return; }
+    $('#yrBody').innerHTML = `
+      <div class="podium">${award.map((x) => `<div class="pd r${x.rank}"><div class="pm">${medal[x.rank]}</div><div class="pn">${nm(x)}</div>
+        <div class="ps">${x.rank}위${tie(x)} · ${x.attended}/${N}경기 · ${x.rate}%</div></div>`).join('') || '<div class="meta">아직 수상 후보가 없어요</div>'}</div>
+      <div class="meta" style="margin:8px 0 4px">순위 기준: ① 참석 경기 수 ② 같으면 투표 응답 수 · 그래도 같으면 공동 수상</div>
+      <div class="actions" style="display:flex;gap:8px;margin:10px 0"><button class="btn small" id="yrShare">시상 명단 공유</button><button class="btn small ghost" id="yrCsv">전체 엑셀(CSV) 저장</button></div>
+      <div class="ytable"><div class="yh"><span>순위</span><span>이름</span><span>참석</span><span>불참</span><span>미응답</span><span>출석률</span></div>
+      ${rows.map((x) => `<div class="yr2 ${x.rank <= 3 && x.attended > 0 ? 'win' : ''}"><span>${x.rank <= 3 && x.attended > 0 ? medal[x.rank] : x.rank}</span><span>${nm(x)}</span>
+        <span>${x.attended}</span><span>${x.absent}</span><span>${x.none}</span><span>${x.rate}%</span></div>`).join('')}</div>`;
+    $('#yrShare').onclick = () => shareText(
+`🏅 ${state.team} ${yearSel}년 출석 시상
+(${yearSel}년 경기 ${N}회 기준)
+
+${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ? x.back_no + '번 ' : ''}${x.name} — ${x.attended}경기 참석 (${x.rate}%)`).join('\n')}
+
+한 해 동안 그라운드를 지켜주셔서 감사합니다! ⚾`, `${yearSel} 출석 시상`);
+    $('#yrCsv').onclick = () => {
+      const head = '순위,배번,이름,직책,참석,불참,미응답,출석률(%)';
+      const body = rows.map((x) => [x.rank, x.back_no ?? '', x.name, x.role || '', x.attended, x.absent, x.none, x.rate].join(',')).join('\n');
+      const blob = new Blob(['﻿' + head + '\n' + body], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${state.team}_${yearSel}_출석.csv`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+  }
+
   async function renderAdmin() {
     if (!adminMembers) {
       $('#view').innerHTML = '<div class="loading">불러오는 중…</div>';
@@ -536,6 +581,11 @@
         ${state.games.length ? state.games.map((g) => `<div class="mlist"><div class="m"><div class="l"><b>${esc(gameLabel(g))}</b>
           <small>${g.place ? esc(g.place) + ' · ' : ''}마감 ${fmtDT(g.deadline)} · 응답 ${g.votes.length}/${state.members.length}</small></div>
           <div class="r"><button class="btn small danger" data-del="${g.id}">삭제</button></div></div></div>`).join('') : '<div class="meta">없음</div>'}
+      </section>
+
+      <section class="card" id="yearSec"><h2>🏅 연간 출석 · 총회 시상</h2>
+        <div class="yr"><select id="yrSel" class="btn small ghost"></select><span class="meta" id="yrInfo"></span></div>
+        <div id="yrBody"><div class="meta" style="margin-top:10px">불러오는 중…</div></div>
       </section>
 
       <section class="card"><h2>📣 단톡방 링크</h2>
@@ -639,6 +689,7 @@ ${appUrl}?j=${s.join_code}`));
         toast('저장했어요'); adminMembers = null; await refresh();
       } catch (e) { toast(e.message); }
     }));
+    loadYear();
     $('#sSave').addEventListener('click', async () => {
       const hours = $('#sHours').value.split(/[,\s]+/).map(Number).filter((n) => n > 0 && n < 24 * 14);
       try {

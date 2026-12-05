@@ -383,6 +383,30 @@ begin
   return _set_vote(m, p_game, p_member, p_status, true);
 end $$;
 
+create or replace function admin_year_stats(p_token text, p_year int) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  today date := (now() at time zone 'Asia/Seoul')::date;
+  y0 date := make_date(p_year, 1, 1); y1 date := make_date(p_year + 1, 1, 1);
+begin
+  perform _admin(p_token);
+  return json_build_object(
+    'year', p_year,
+    'years', (select coalesce(json_agg(distinct extract(year from game_date)::int), '[]') from games where game_date < today),
+    'games', (select count(*) from games where game_date >= y0 and game_date < y1 and game_date < today),
+    'rows', (select coalesce(json_agg(x order by x.attended desc, x.responded desc, x.back_no nulls last, x.name), '[]') from (
+      select mm.id, mm.name, mm.back_no, mm.role,
+        count(v.*) filter (where v.status in ('yes','late')) as attended,
+        count(v.*) filter (where v.status = 'no') as absent,
+        count(v.*) filter (where v.status in ('yes','late','no')) as responded
+      from members mm
+      left join votes v on v.member_id = mm.id
+        and v.game_id in (select id from games where game_date >= y0 and game_date < y1 and game_date < today)
+      where mm.active
+      group by mm.id) x)
+  );
+end $$;
+
 create or replace function admin_save_settings(p_token text, p_team text, p_join_code text,
     p_hours int[], p_qs int, p_qe int) returns json
 language plpgsql security definer set search_path = public as $$
@@ -537,7 +561,7 @@ grant execute on function join_list(text), join_claim(text, bigint, text), app_s
   admin_update_member(text, bigint, text, boolean, boolean, boolean, text),
   admin_save_game(text, bigint, date, text, text, text, timestamptz, int, int),
   admin_delete_game(text, bigint), admin_set_vote(text, bigint, bigint, text),
-  admin_save_settings(text, text, text, int[], int, int)
+  admin_save_settings(text, text, text, int[], int, int), admin_year_stats(text, int)
 to anon, authenticated;
 grant execute on function claim_notifications(timestamptz, boolean) to service_role;
 grant select, insert, update, delete on all tables in schema public to service_role;

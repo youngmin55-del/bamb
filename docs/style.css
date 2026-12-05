@@ -200,3 +200,16 @@ details.hist summary::-webkit-details-marker { display: none; }
 .hist .hn { font-size: 13px; color: var(--yes); }
 .hist .hm { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--card2); }
 .hist .hm.yes { color: var(--yes); } .hist .hm.no { color: var(--no); } .hist .hm.none { color: var(--sub); }
+
+/* 연간 출석 · 시상 */
+.yr { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.yr select { width: auto; }
+.podium { display: grid; gap: 8px; margin-top: 12px; }
+.pd { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); }
+.pd.r1 { border-color: #6b5a1c; background: #2a2412; } .pd.r2 { border-color: #555; } .pd.r3 { border-color: #6a3a1a; }
+.pd .pm { font-size: 28px; } .pd .pn { font-weight: 800; font-size: 17px; flex: 1; } .pd .ps { font-size: 12.5px; color: var(--sub); text-align: right; }
+.ytable { margin-top: 6px; font-size: 13.5px; }
+.ytable .yh, .ytable .yr2 { display: grid; grid-template-columns: 38px 1fr 40px 40px 48px 52px; gap: 4px; padding: 8px 2px; border-bottom: 1px solid var(--line); align-items: center; }
+.ytable .yh { color: var(--sub); font-size: 12px; }
+.ytable .yr2 span:not(:nth-child(2)) , .ytable .yh span:not(:nth-child(2)) { text-align: center; }
+.ytable .yr2.win { background: #1f1d14; }
