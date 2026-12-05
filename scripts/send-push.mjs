@@ -19,7 +19,7 @@ const SOLAPI_KEY = env('SOLAPI_API_KEY', false);
 const SOLAPI_SECRET = env('SOLAPI_API_SECRET', false);
 const SMS_FROM = env('SMS_FROM', false).replace(/[^0-9]/g, '');
 const SMS_ON = !!(SOLAPI_KEY && SOLAPI_SECRET && SMS_FROM);
-console.log(SMS_ON ? '문자 발송: 켜짐' : '문자 발송: 꺼짐 (솔라피 설정 전)');
+console.log(SMS_ON ? '카톡/문자 발송: 켜짐' : '카톡/문자 발송: 꺼짐 (솔라피 설정 전)');
 
 const headers = { 'Content-Type': 'application/json', apikey: SECRET };
 if (SECRET.startsWith('eyJ')) headers.Authorization = 'Bearer ' + SECRET;
@@ -62,12 +62,29 @@ for (const n of pushes) {
 }
 console.log(`📱 푸시 성공 ${ok} · 만료 정리 ${gone} · 실패 ${fail}`);
 
-// ---------- 문자 (솔라피) ----------
+// ---------- 카카오 알림톡 (솔라피) · 카톡 실패 시 문자 자동 대체 ----------
+const KAKAO_PFID = env('KAKAO_PFID', false);
+const KAKAO_TEMPLATE_ID = env('KAKAO_TEMPLATE_ID', false);
+const KAKAO_ON = !!(KAKAO_PFID && KAKAO_TEMPLATE_ID);
 if (smss.length) {
   const date = new Date().toISOString();
   const salt = crypto.randomBytes(16).toString('hex');
   const signature = crypto.createHmac('sha256', SOLAPI_SECRET).update(date + salt).digest('hex');
-  const messages = smss.map((n) => ({ to: n.phone, from: SMS_FROM, text: `${n.body}${APP_URL}?t=${n.token}` }));
+  const messages = smss.map((n) => {
+    const d = JSON.parse(n.body);
+    const link = `${APP_URL}?t=${n.token}`;
+    const fallback = `[${d.team}] ${d.name}님 참석투표 미응답\n${d.when} ${d.place}\n마감 ${d.deadline}\n${link}`;
+    const m = { to: n.phone, from: SMS_FROM, text: fallback };
+    if (KAKAO_ON) {
+      m.kakaoOptions = {
+        pfId: KAKAO_PFID,
+        templateId: KAKAO_TEMPLATE_ID,
+        variables: { '#{팀명}': d.team, '#{이름}': d.name, '#{일정}': d.when, '#{장소}': d.place, '#{마감}': d.deadline, '#{코드}': n.token },
+        disableSms: false, // 카톡 수신 불가 시 위 문자로 자동 대체
+      };
+    }
+    return m;
+  });
   const r = await fetch(`${process.env.SOLAPI_BASE || 'https://api.solapi.com'}/messages/v4/send-many/detail`, {
     method: 'POST',
     headers: {
@@ -77,11 +94,12 @@ if (smss.length) {
     body: JSON.stringify({ messages }),
   });
   const t = await r.text();
-  if (!r.ok) console.error('❌ 문자 발송 실패', r.status, t.slice(0, 300));
+  const kind = KAKAO_ON ? '카카오톡' : '문자';
+  if (!r.ok) console.error(`❌ ${kind} 발송 실패`, r.status, t.slice(0, 300));
   else {
     let j = {}; try { j = JSON.parse(t); } catch {}
     const failed = (j.failedMessageList || []).length;
-    console.log(`💬 문자 접수 ${messages.length - failed} · 실패 ${failed}`);
+    console.log(`💬 ${kind} 접수 ${messages.length - failed} · 실패 ${failed}`);
     if (failed) console.error(JSON.stringify(j.failedMessageList).slice(0, 300));
   }
 }

@@ -221,7 +221,7 @@
       }
     }
     if (token && state && !state.me.phone) {
-      h += `<div class="notice"><b>📩 문자 알림 받을 번호</b>투표를 놓쳤을 때 마감 전 문자로 알려드려요.
+      h += `<div class="notice"><b>💬 카카오톡 알림 받을 번호</b>투표를 놓쳤을 때 마감 전 카카오톡으로 알려드려요.
         <div class="row"><input id="phIn" class="ph" type="tel" inputmode="numeric" placeholder="010-0000-0000"><button class="btn small" id="phSave">저장</button></div></div>`;
     }
     $('#banner').innerHTML = h;
@@ -388,8 +388,8 @@
         <div class="meta">다른 폰이나 재설치 후에는 아래 개인코드로 로그인하세요.</div>
         <div class="code" style="margin-top:12px">${esc(state.me.token)}</div>
       </section>
-      <section class="card form"><h2>📩 문자 알림 번호</h2>
-        <div class="meta">마감 전까지 투표를 안 하면 이 번호로 문자가 가요.</div>
+      <section class="card form"><h2>💬 카카오톡 알림 번호</h2>
+        <div class="meta">마감 전까지 투표를 안 하면 이 번호의 카카오톡으로 알림이 가요.</div>
         <input id="mePh" type="tel" inputmode="numeric" value="${esc(state.me.phone || '')}" placeholder="010-0000-0000" style="margin-top:10px">
         <div class="actions"><button class="btn ghost" id="mePhSave">저장</button></div>
       </section>
@@ -440,7 +440,7 @@
         <label>장소</label><input id="gPlace" placeholder="예: 기장 드림볼파크">
         <label>투표 마감</label><input type="datetime-local" id="gDl" value="${deadlineFor(sat)}">
         <div class="actions"><button class="btn" id="gSave">투표 올리기</button></div>
-        <div class="meta" style="margin-top:8px">올리면 팀원 전체에게 앱 알림이 가고, 미투표자에게는 마감 24시간·3시간 전에 앱 알림과 문자가 다시 가요.</div>
+        <div class="meta" style="margin-top:8px">올리면 팀원 전체에게 앱 알림이 가고, 미투표자에게는 마감 24시간·3시간 전에 앱 알림과 카카오톡이 다시 가요.</div>
       </section>
 
       <section class="card"><h2>📅 예정 경기</h2>

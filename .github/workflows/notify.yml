@@ -30,3 +30,5 @@ jobs:
           SOLAPI_API_KEY: ${{ secrets.SOLAPI_API_KEY }}
           SOLAPI_API_SECRET: ${{ secrets.SOLAPI_API_SECRET }}
           SMS_FROM: ${{ secrets.SMS_FROM }}
+          KAKAO_PFID: ${{ secrets.KAKAO_PFID }}
+          KAKAO_TEMPLATE_ID: ${{ secrets.KAKAO_TEMPLATE_ID }}

@@ -449,8 +449,8 @@ begin
         -- 마감 전 리마인드는 문자로도 (링크는 발송기가 붙임)
         if p_sms and m.phone is not null and exists (select 1 from unnest(newk) k where k like 'r%') then
           return query select m.token, null::text, null::text, null::text, ttl,
-                              '[' || s.team_name || '] ' || _game_label(g) || coalesce(' ' || g.place, '') ||
-                              E'\n참석투표 미응답 (마감 ' || dl || E')\n',
+                              json_build_object('team', s.team_name, 'name', m.name, 'when', _game_label(g),
+                                                'place', coalesce(g.place, '미정'), 'deadline', dl)::text,
                               'game-' || g.id, g.id, false, 'sms', m.phone;
         end if;
       end loop;
