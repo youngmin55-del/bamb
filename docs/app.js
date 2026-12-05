@@ -12,9 +12,9 @@
   };
   const ERR = {
     INVALID_TOKEN: '코드가 맞지 않아요', BAD_JOIN_CODE: '팀 가입코드가 틀려요',
-    ALREADY_TAKEN: '이미 다른 기기에서 선택된 이름이에요. 총무에게 개인코드를 받아 주세요',
-    NOT_ADMIN: '총무만 할 수 있어요', GAME_OVER: '이미 지난 경기예요', NO_GAME: '경기를 찾을 수 없어요',
-    CANNOT_DEMOTE_SELF: '본인 권한은 해제할 수 없어요', NO_MEMBER: '회원을 찾을 수 없어요',
+    ALREADY_TAKEN: '이미 다른 기기에서 선택된 이름이에요. 운영진에게 개인코드를 받아 주세요',
+    NOT_ADMIN: '운영진만 할 수 있어요', GAME_OVER: '이미 지난 경기예요', NO_GAME: '경기를 찾을 수 없어요',
+    CANNOT_DEMOTE_SELF: '본인 권한은 해제할 수 없어요', NO_MEMBER: '회원을 찾을 수 없어요', BAD_PHONE: '휴대폰 번호를 확인해 주세요 (010으로 시작)',
   };
 
   // ---------- 환경 ----------
@@ -160,7 +160,7 @@
         $('#teamName').textContent = r.team;
         $('#names').innerHTML = `<p class="meta" style="margin-top:16px">본인 이름을 누르세요</p>
           <div class="namegrid">${r.members.map((m) => `<button data-id="${m.id}" data-n="${esc(m.name)}" ${m.taken ? 'disabled' : ''}>${esc(m.name)}</button>`).join('')}</div>
-          <p class="meta" style="margin-top:10px">이름이 없거나 줄이 그어져 있으면 총무에게 문의하세요.</p>`;
+          <p class="meta" style="margin-top:10px">이름이 없거나 줄이 그어져 있으면 운영진에게 문의하세요.</p>`;
         $$('#names button').forEach((b) => b.addEventListener('click', async () => {
           if (!confirm(`${b.dataset.n}님이 맞나요?`)) return;
           try {
@@ -220,7 +220,15 @@
         h += `<div class="notice warn"><b>알림이 차단돼 있어요</b>${isIOS ? '설정 → 알림 → 뱀브출석 → 알림 허용' : '설정 → 앱 → 뱀브출석(또는 Chrome) → 알림 허용'} 후 앱을 다시 열어 주세요.</div>`;
       }
     }
+    if (token && state && !state.me.phone) {
+      h += `<div class="notice"><b>📩 문자 알림 받을 번호</b>투표를 놓쳤을 때 마감 전 문자로 알려드려요.
+        <div class="row"><input id="phIn" class="ph" type="tel" inputmode="numeric" placeholder="010-0000-0000"><button class="btn small" id="phSave">저장</button></div></div>`;
+    }
     $('#banner').innerHTML = h;
+    $('#phSave')?.addEventListener('click', async () => {
+      try { await api('set_my_phone', { p_token: token, p_phone: $('#phIn').value }); toast('저장했어요'); await refresh(); }
+      catch (e) { toast(e.message); }
+    });
     $('#openExt')?.addEventListener('click', () => {
       const url = location.href;
       if (isKakao) location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url);
@@ -279,7 +287,7 @@
     if (!state) return;
     $('#teamName').textContent = state.team;
     document.title = state.team + ' 출석';
-    $('#who').textContent = `${state.me.name}${state.me.is_admin ? ' · 총무' : ''}`;
+    $('#who').textContent = `${state.me.name}${state.me.is_admin ? ' · 운영진' : ''}`;
     $('#tabs').classList.remove('hidden');
     $$('.admin-only').forEach((b) => b.classList.toggle('hidden', !state.me.is_admin));
     if (tab === 'admin' && !state.me.is_admin) tab = 'vote';
@@ -292,7 +300,7 @@
   function renderVote() {
     const games = state.games;
     if (!games.length) {
-      $('#view').innerHTML = `<div class="empty">예정된 경기가 없어요<br><small>${state.me.is_admin ? '관리 탭에서 경기를 만들어 주세요' : '총무가 경기를 올리면 알려드릴게요'}</small></div>`;
+      $('#view').innerHTML = `<div class="empty">예정된 경기가 없어요<br><small>${state.me.is_admin ? '관리 탭에서 경기를 만들어 주세요' : '운영진가 경기를 올리면 알려드릴게요'}</small></div>`;
       return;
     }
     $('#view').innerHTML = games.map(gameCard).join('');
@@ -302,33 +310,40 @@
 
   function gameCard(g) {
     const vmap = Object.fromEntries(g.votes.map((v) => [v.member_id, v.status]));
-    const by = { yes: [], late: [], maybe: [], no: [], none: [] };
-    state.members.forEach((m) => by[vmap[m.id] || 'none'].push(m));
-    const att = by.yes.length + by.late.length;
+    const by = { yes: [], no: [], none: [] };
+    state.members.forEach((m) => {
+      const v = vmap[m.id];
+      by[v === 'yes' || v === 'late' ? 'yes' : v === 'no' ? 'no' : 'none'].push(m);
+    });
     const dl = new Date(g.deadline).getTime() - now();
     const closed = dl <= 0;
-    const my = vmap[state.me.id];
-    const base = Math.max(g.min_players, att, 1);
-    const chip = (m, cls) => `<span class="chip ${cls}${m.id === state.me.id ? ' me' : ''}">${esc(m.name)}</span>`;
-    const group = (k, label) => by[k].length ? `<div class="group"><div class="h">${label} ${by[k].length}</div><div class="chips">${by[k].map((m) => chip(m, k)).join('')}</div></div>` : '';
+    const myRaw = vmap[state.me.id];
+    const my = myRaw === 'yes' || myRaw === 'late' ? 'yes' : myRaw === 'no' ? 'no' : null;
+    const d = new Date(g.game_date + 'T00:00:00Z');
+    const chip = (m) => `<span class="chip${m.id === state.me.id ? ' me' : ''}">${esc(m.name)}</span>`;
+    const group = (k, label) => by[k].length ? `<div class="group"><div class="h">${label} ${by[k].length}명</div><div class="chips">${by[k].map(chip).join('')}</div></div>` : '';
     const proxy = state.me.is_admin ? `
-      <details class="names"><summary>🛠 대리 응답 (카톡으로 답한 사람 입력)</summary>
-        <div class="proxy">${state.members.map((m) => `<div class="pr"><span>${esc(m.name)}</span><div class="pb">
-          ${Object.keys(ST).map((s) => `<button data-g="${g.id}" data-m="${m.id}" data-s="${s}" class="${vmap[m.id] === s ? 'on' : ''}">${ST[s].t}</button>`).join('')}
-          <button data-g="${g.id}" data-m="${m.id}" data-s="">✕</button></div></div>`).join('')}</div>
+      <details class="names"><summary>대리 입력 (카톡·전화로 답한 사람)</summary>
+        <div class="proxy">${state.members.map((m) => {
+          const v = vmap[m.id] === 'late' ? 'yes' : vmap[m.id];
+          return `<div class="pr"><span>${esc(m.name)}</span><div class="pb">
+            <button data-g="${g.id}" data-m="${m.id}" data-s="yes" class="${v === 'yes' ? 'on' : ''}">참석</button>
+            <button data-g="${g.id}" data-m="${m.id}" data-s="no" class="${v === 'no' ? 'on' : ''}">불참</button>
+            <button data-g="${g.id}" data-m="${m.id}" data-s="">✕</button></div></div>`;
+        }).join('')}</div>
       </details>` : '';
-    return `<section class="card">
-      <h2>${esc(gameLabel(g))} ${esc(g.title)}</h2>
-      ${g.place ? `<div class="meta">📍 ${esc(g.place)}</div>` : ''}
-      <span class="dl ${closed ? 'closed' : dl < 864e5 ? 'urgent' : ''}">${closed ? '투표 마감' : `마감 ${fmtDT(g.deadline)} · ${leftStr(dl)}`}</span>
-      <div class="gauge">
-        <div class="bar"><i style="width:${(by.yes.length / base) * 100}%;background:var(--yes)"></i><i style="width:${(by.late.length / base) * 100}%;background:var(--late)"></i></div>
-        <div class="txt"><span>참석 <b>${att}</b>명${by.late.length ? ` (늦참 ${by.late.length})` : ''} / 최소 ${g.min_players}명</span><span>미응답 ${by.none.length}명</span></div>
+    return `<section class="card game">
+      <div class="gdate">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 <span>(${W[d.getUTCDay()]})</span></div>
+      ${g.start_time ? `<div class="gtime">${esc(g.start_time)}</div>` : ''}
+      ${g.place ? `<div class="gplace">📍 ${esc(g.place)}</div>` : ''}
+      <div class="dl ${closed ? 'closed' : dl < 864e5 ? 'urgent' : ''}">${closed ? '투표 마감됨' : `투표 마감 ${fmtDT(g.deadline)} · ${leftStr(dl)}`}</div>
+      <div class="choices two">
+        <button class="choice yes ${my === 'yes' ? 'on' : ''}" data-g="${g.id}" data-s="yes">참석</button>
+        <button class="choice no ${my === 'no' ? 'on' : ''}" data-g="${g.id}" data-s="no">불참</button>
       </div>
-      <div class="choices">${Object.entries(ST).map(([s, v]) => `<button class="choice ${s} ${my === s ? 'on' : ''}" data-g="${g.id}" data-s="${s}"><span class="e">${v.e}</span>${v.t}</button>`).join('')}</div>
-      <div class="mine">${my ? `내 응답: <b>${ST[my].t}</b>` : '아직 응답 안 했어요'}${closed ? ' · 마감 후 변경은 총무에게 알림이 가요' : ''}</div>
-      <details class="names"><summary>👥 명단 보기 (참석 ${att} · 불참 ${by.no.length} · 미정 ${by.maybe.length} · 미응답 ${by.none.length})</summary>
-        ${group('yes', '참석')}${group('late', '늦참')}${group('maybe', '미정')}${group('no', '불참')}${group('none', '미응답')}
+      <div class="mine">${my ? `내 응답: <b>${my === 'yes' ? '참석' : '불참'}</b> · 다시 누르면 변경` : '아직 투표 안 했어요'}</div>
+      <details class="names"><summary>참석 ${by.yes.length} · 불참 ${by.no.length} · 미응답 ${by.none.length} <u>명단</u></summary>
+        ${group('yes', '참석')}${group('no', '불참')}${group('none', '미응답')}
       </details>
       ${proxy}
     </section>`;
@@ -338,10 +353,10 @@
     const g = state.games.find((x) => x.id === gid);
     if (!g) return;
     const prev = g.votes.find((v) => v.member_id === state.me.id);
-    if (prev && prev.status === s) return;
+    if (prev && (prev.status === s || (s === 'yes' && prev.status === 'late'))) return;
     if (prev) prev.status = s; else g.votes.push({ member_id: state.me.id, status: s });
     renderVote();
-    try { await api('cast_vote', { p_token: token, p_game: gid, p_status: s }); toast(`${ST[s].t}(으)로 응답했어요`); }
+    try { await api('cast_vote', { p_token: token, p_game: gid, p_status: s }); toast(s === 'yes' ? '참석으로 응답했어요' : '불참으로 응답했어요'); }
     catch (e) { toast(e.message); }
     refresh();
   }
@@ -373,16 +388,25 @@
         <div class="meta">다른 폰이나 재설치 후에는 아래 개인코드로 로그인하세요.</div>
         <div class="code" style="margin-top:12px">${esc(state.me.token)}</div>
       </section>
-      <section class="card"><h2>🔔 알림</h2>
+      <section class="card form"><h2>📩 문자 알림 번호</h2>
+        <div class="meta">마감 전까지 투표를 안 하면 이 번호로 문자가 가요.</div>
+        <input id="mePh" type="tel" inputmode="numeric" value="${esc(state.me.phone || '')}" placeholder="010-0000-0000" style="margin-top:10px">
+        <div class="actions"><button class="btn ghost" id="mePhSave">저장</button></div>
+      </section>
+      <section class="card"><h2>🔔 앱 알림</h2>
         <div class="meta">상태: ${pushTxt}</div>
         <div class="form"><div class="actions">
           ${pushOK && perm !== 'granted' && perm !== 'denied' ? '<button class="btn" id="meOn">알림 켜기</button>' : ''}
           ${pushOK && perm === 'granted' ? '<button class="btn ghost" id="meTest">테스트 알림</button><button class="btn ghost" id="meResync">다시 연결</button>' : ''}
         </div></div>
-        <div class="meta" style="margin-top:10px">투표 안 한 경기만, 마감 ${(state.settings?.remind_hours || [48, 24, 3]).join('·')}시간 전쯤 알려드려요. 밤에는 보내지 않아요.</div>
+        <div class="meta" style="margin-top:10px">새 투표가 올라오면 알려드리고, 투표를 안 했으면 마감 전에 두 번 더 알려드려요. 밤에는 보내지 않아요.</div>
       </section>
       <section class="card"><button class="btn danger" id="meOut">로그아웃</button></section>`;
     $('#meOn')?.addEventListener('click', enablePush);
+    $('#mePhSave').addEventListener('click', async () => {
+      try { await api('set_my_phone', { p_token: token, p_phone: $('#mePh').value }); toast('저장했어요'); await refresh(); }
+      catch (e) { toast(e.message); }
+    });
     $('#meTest')?.addEventListener('click', testNotification);
     $('#meResync')?.addEventListener('click', async () => { try { await subscribe(); toast('다시 연결했어요'); render(); } catch (e) { toast(e.message); } });
     $('#meOut').addEventListener('click', () => { if (confirm('로그아웃할까요? 개인코드를 꼭 기억해 두세요.')) { logout(); renderLogin(); } });
@@ -410,20 +434,17 @@
     const noPush = ms.filter((m) => !m.push);
     const sat = nextSat();
     $('#view').innerHTML = `
-      <section class="card form"><h2>➕ 경기 만들기</h2>
+      <section class="card form"><h2>➕ 참석 투표 올리기</h2>
         <div class="two"><div><label>경기 날짜</label><input type="date" id="gDate" value="${sat}"></div>
-          <div><label>시작 시간</label><input type="time" id="gTime" value="08:00"></div></div>
-        <div class="two"><div><label>제목</label><input id="gTitle" value="정기 경기"></div>
-          <div><label>장소</label><input id="gPlace" placeholder="예: 드림볼파크"></div></div>
-        <label>투표 마감 (한국시간)</label><input type="datetime-local" id="gDl" value="${deadlineFor(sat)}">
-        <div class="two"><div><label>최소 인원</label><input type="number" id="gMin" value="9" min="1"></div>
-          <div><label>반복 생성</label><select id="gRep">${[1, 2, 3, 4, 5, 8, 12].map((n) => `<option value="${n}">${n === 1 ? '이번 1경기' : `매주 ${n}경기`}</option>`).join('')}</select></div></div>
-        <div class="actions"><button class="btn" id="gSave">경기 올리기</button></div>
-        <div class="meta" style="margin-top:8px">알림은 마감 7일 전부터 나가니 한 달치를 미리 만들어도 괜찮아요.</div>
+          <div><label>시간</label><input type="time" id="gTime" value="08:00"></div></div>
+        <label>장소</label><input id="gPlace" placeholder="예: 기장 드림볼파크">
+        <label>투표 마감</label><input type="datetime-local" id="gDl" value="${deadlineFor(sat)}">
+        <div class="actions"><button class="btn" id="gSave">투표 올리기</button></div>
+        <div class="meta" style="margin-top:8px">올리면 팀원 전체에게 앱 알림이 가고, 미투표자에게는 마감 24시간·3시간 전에 앱 알림과 문자가 다시 가요.</div>
       </section>
 
       <section class="card"><h2>📅 예정 경기</h2>
-        ${state.games.length ? state.games.map((g) => `<div class="mlist"><div class="m"><div class="l"><b>${esc(gameLabel(g))} ${esc(g.title)}</b>
+        ${state.games.length ? state.games.map((g) => `<div class="mlist"><div class="m"><div class="l"><b>${esc(gameLabel(g))}</b>
           <small>${g.place ? esc(g.place) + ' · ' : ''}마감 ${fmtDT(g.deadline)} · 응답 ${g.votes.length}/${state.members.length}</small></div>
           <div class="r"><button class="btn small danger" data-del="${g.id}">삭제</button></div></div></div>`).join('') : '<div class="meta">없음</div>'}
       </section>
@@ -436,18 +457,19 @@
       <section class="card form"><h2>👥 회원 (${ms.length}명 · 알림 켬 ${ms.length - noPush.length}명)</h2>
         ${noPush.length ? `<div class="notice warn" style="margin-top:10px"><b>알림 안 켠 회원 ${noPush.length}명</b>${noPush.map((m) => esc(m.name)).join(', ')}
           <div class="row"><button class="btn small" id="copyNoPush">독려 메시지 복사</button></div></div>` : ''}
-        <label>회원 추가 (줄바꿈 또는 쉼표로 여러 명)</label>
-        <textarea id="newNames" placeholder="홍길동&#10;김철수&#10;박영희"></textarea>
+        <label>회원 추가 (한 줄에 한 명 · 이름 뒤에 휴대폰 번호)</label>
+        <textarea id="newNames" placeholder="홍길동 010-1234-5678&#10;김철수 010-2345-6789"></textarea>
         <div class="actions"><button class="btn" id="addNames">추가</button></div>
         <div class="mlist" style="margin-top:12px">${adminMembers.map((m) => `
-          <div class="m"><div class="l"><b>${esc(m.name)}</b>${m.is_admin ? '<span class="tag">총무</span>' : ''}${!m.active ? '<span class="tag x">탈퇴</span>' : ''}
+          <div class="m"><div class="l"><b>${esc(m.name)}</b>${m.is_admin ? '<span class="tag">운영진</span>' : ''}${!m.active ? '<span class="tag x">탈퇴</span>' : ''}
             ${m.active ? (m.push ? '<span class="tag ok">알림✓</span>' : m.claimed ? '<span class="tag x">알림✗</span>' : '<span class="tag">미가입</span>') : ''}
-            <small>개인코드 ${esc(m.token)}</small></div>
+            <small>${m.phone ? esc(m.phone.replace(/(\d{3})(\d{3,4})(\d{4})/, '$1-$2-$3')) : '<span style="color:var(--no)">번호 없음</span>'} · 코드 ${esc(m.token)}</small></div>
             <div class="r"><select class="btn small ghost" data-mid="${m.id}">
               <option value="">관리 ▾</option>
               <option value="link">개인 링크 보내기</option>
               <option value="rename">이름 변경</option>
-              <option value="admin">${m.is_admin ? '총무 해제' : '총무 지정'}</option>
+              <option value="phone">휴대폰 번호</option>
+              <option value="admin">${m.is_admin ? '운영진 해제' : '운영진 지정'}</option>
               <option value="active">${m.active ? '탈퇴 처리' : '복귀'}</option>
               <option value="reset">기기 초기화(새 코드)</option>
             </select></div></div>`).join('')}</div>
@@ -468,13 +490,12 @@
     $('#gSave').addEventListener('click', async () => {
       const date = $('#gDate').value, dl = $('#gDl').value;
       if (!date || !dl) return toast('날짜와 마감을 입력하세요');
-      const rep = Number($('#gRep').value);
       try {
         await api('admin_save_game', {
-          p_token: token, p_id: null, p_date: date, p_time: $('#gTime').value, p_title: $('#gTitle').value,
-          p_place: $('#gPlace').value, p_deadline: dl + ':00+09:00', p_min: Number($('#gMin').value) || 9, p_repeat: rep,
+          p_token: token, p_id: null, p_date: date, p_time: $('#gTime').value, p_title: '',
+          p_place: $('#gPlace').value, p_deadline: dl + ':00+09:00', p_min: 9, p_repeat: 1,
         });
-        toast(rep > 1 ? `${rep}경기를 올렸어요` : '경기를 올렸어요'); await refresh();
+        toast('투표를 올렸어요. 팀원들에게 알림이 갑니다'); await refresh();
       } catch (e) { toast(e.message); }
     });
     $$('[data-del]').forEach((b) => b.addEventListener('click', async () => {
@@ -501,19 +522,20 @@ ${s.team_name} 출석 앱 알림이 아직 꺼져 있어요 🙏 앱 설치 후 
 ${appUrl}?j=${s.join_code}`));
     $('#addNames').addEventListener('click', async () => {
       const v = $('#newNames').value.trim(); if (!v) return;
-      try { const r = await api('admin_add_members', { p_token: token, p_names: v }); toast(`${r.added}명 추가`); adminMembers = null; await refresh(); } catch (e) { toast(e.message); }
+      try { const r = await api('admin_add_members', { p_token: token, p_names: v }); toast(`${r.added}명 추가${r.updated ? ` · ${r.updated}명 번호 저장` : ''}`); adminMembers = null; await refresh(); } catch (e) { toast(e.message); }
     });
     $$('select[data-mid]').forEach((sel) => sel.addEventListener('change', async () => {
       const act = sel.value; sel.value = '';
       const m = adminMembers.find((x) => x.id === Number(sel.dataset.mid));
       if (!act || !m) return;
-      const upd = (o) => api('admin_update_member', { p_token: token, p_id: m.id, p_name: null, p_active: null, p_admin: null, p_reset: false, ...o });
+      const upd = (o) => api('admin_update_member', { p_token: token, p_id: m.id, p_name: null, p_active: null, p_admin: null, p_reset: false, p_phone: null, ...o });
       try {
         if (act === 'link') {
           return shareText(`${m.name}님, ${s.team_name} 출석 앱 개인 링크예요\n${appUrl}?t=${m.token}\n(개인코드 ${m.token} · 아이폰은 Safari로 열어 홈 화면에 추가)`);
         }
         if (act === 'rename') { const n = prompt('새 이름', m.name); if (!n) return; await upd({ p_name: n }); }
-        if (act === 'admin') { if (!confirm(`${m.name}님을 ${m.is_admin ? '총무 해제' : '총무로 지정'}할까요?`)) return; await upd({ p_admin: !m.is_admin }); }
+        if (act === 'phone') { const n = prompt('휴대폰 번호 (비우면 삭제)', m.phone || ''); if (n === null) return; await upd({ p_phone: n }); }
+        if (act === 'admin') { if (!confirm(`${m.name}님을 ${m.is_admin ? '운영진 해제' : '운영진으로 지정'}할까요?`)) return; await upd({ p_admin: !m.is_admin }); }
         if (act === 'active') { if (!confirm(`${m.name}님을 ${m.active ? '탈퇴 처리' : '복귀'}할까요?`)) return; await upd({ p_active: !m.active }); }
         if (act === 'reset') { if (!confirm(`${m.name}님의 개인코드를 새로 만들고 기존 기기 연결을 끊을까요? (폰을 바꿨을 때)`)) return; await upd({ p_reset: true }); }
         toast('저장했어요'); adminMembers = null; await refresh();
