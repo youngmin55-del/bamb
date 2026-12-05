@@ -1,8 +1,6 @@
-// =============================================================
-//  여기 3개 값만 바꾸면 됩니다 (설치 안내서 3·4단계 참고)
-// =============================================================
+// 뱀브야구단 출석 앱 설정
 self.APP_CONFIG = {
-  SUPABASE_URL: 'https://여기에-프로젝트주소.supabase.co',
-  SUPABASE_KEY: '여기에-Publishable-key(sb_publishable_...)',
-  VAPID_PUBLIC_KEY: '여기에-알림-공개키(B로 시작)',
+  SUPABASE_URL: 'https://nojdobgfrdfqbumxpmgk.supabase.co',
+  SUPABASE_KEY: 'sb_publishable_9GM94xJlEg-6CQuI8YBmpw_zmbOwm5M',
+  VAPID_PUBLIC_KEY: 'BO9Bx7K8abzhpsgT_zykQeXu5S2_lEHLftYCdGE3_4A0UtQBaR_VEnVtECbz_7MbpkeXaT3m0blvKK8BpiEutWs',
 };
