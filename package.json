@@ -1,0 +1,11 @@
+{
+  "name": "bamb-attendance",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "notify": "node scripts/send-push.mjs"
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}

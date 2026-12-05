@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>알림 키 만들기</title>
+<style>
+  body{font:15px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:#0b0b0c;color:#eee;max-width:640px;margin:0 auto;padding:20px}
+  button{font:inherit;padding:12px 18px;border:0;border-radius:12px;background:#eee;color:#111;font-weight:700}
+  textarea{width:100%;font:13px ui-monospace,Menlo,monospace;background:#17181b;color:#eee;border:1px solid #333;border-radius:10px;padding:10px;height:70px;box-sizing:border-box}
+  label{display:block;margin:16px 0 6px;color:#aaa}
+</style></head><body>
+<h2>🔑 알림 키(VAPID) 만들기</h2>
+<p>버튼을 한 번 누르면 이 기기 안에서만 키가 만들어집니다 (어디에도 전송되지 않음). 한 번 만든 키는 계속 사용하세요.</p>
+<button id="go">키 만들기</button>
+<label>① 공개키 → <b>config.js</b>의 VAPID_PUBLIC_KEY 와 GitHub Secret <b>VAPID_PUBLIC_KEY</b></label>
+<textarea id="pub" readonly></textarea>
+<label>② 비밀키 → GitHub Secret <b>VAPID_PRIVATE_KEY</b> (절대 공개 금지)</label>
+<textarea id="priv" readonly></textarea>
+<script>
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+document.getElementById('go').onclick = async () => {
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  document.getElementById('pub').value = b64u(await crypto.subtle.exportKey('raw', kp.publicKey));
+  document.getElementById('priv').value = (await crypto.subtle.exportKey('jwk', kp.privateKey)).d;
+};
+</script>
+</body></html>

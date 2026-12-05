@@ -1,0 +1,533 @@
+/* 뱀브야구단 출석 앱 */
+(() => {
+  'use strict';
+  const C = self.APP_CONFIG || {};
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const ST = {
+    yes: { t: '참석', e: '🙋' }, late: { t: '늦참', e: '🏃' },
+    no: { t: '불참', e: '🙅' }, maybe: { t: '미정', e: '🤔' },
+  };
+  const ERR = {
+    INVALID_TOKEN: '코드가 맞지 않아요', BAD_JOIN_CODE: '팀 가입코드가 틀려요',
+    ALREADY_TAKEN: '이미 다른 기기에서 선택된 이름이에요. 총무에게 개인코드를 받아 주세요',
+    NOT_ADMIN: '총무만 할 수 있어요', GAME_OVER: '이미 지난 경기예요', NO_GAME: '경기를 찾을 수 없어요',
+    CANNOT_DEMOTE_SELF: '본인 권한은 해제할 수 없어요', NO_MEMBER: '회원을 찾을 수 없어요',
+  };
+
+  // ---------- 환경 ----------
+  const ua = navigator.userAgent;
+  const isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /android/i.test(ua);
+  const isKakao = /KAKAOTALK/i.test(ua);
+  const inApp = isKakao || /NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|BAND\//i.test(ua);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const appUrl = location.origin + location.pathname.replace(/index\.html$/, '');
+
+  let token = null, state = null, tab = 'vote', adminMembers = null, deferredPrompt = null, skew = 0;
+  const now = () => Date.now() + skew;
+
+  // ---------- 저장소 ----------
+  const store = {
+    get: () => { try { return localStorage.getItem('bamb_token'); } catch { return null; } },
+    set: (v) => { try { v ? localStorage.setItem('bamb_token', v) : localStorage.removeItem('bamb_token'); } catch {} },
+  };
+
+  // ---------- 서버 호출 ----------
+  async function api(fn, args = {}) {
+    const h = { 'Content-Type': 'application/json', apikey: C.SUPABASE_KEY };
+    if (String(C.SUPABASE_KEY).startsWith('eyJ')) h.Authorization = 'Bearer ' + C.SUPABASE_KEY;
+    const r = await fetch(`${C.SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: h, body: JSON.stringify(args) });
+    const txt = await r.text();
+    let j = null; try { j = JSON.parse(txt); } catch {}
+    if (!r.ok) {
+      const m = (j && j.message) || txt || String(r.status);
+      const e = new Error(ERR[m] || m); e.code = m; throw e;
+    }
+    return j;
+  }
+
+  // ---------- 공통 UI ----------
+  let toastT;
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+  async function shareText(text, title) {
+    try {
+      if (navigator.share) { await navigator.share({ title: title || '뱀브출석', text }); return; }
+    } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); toast('복사했어요. 카톡에 붙여넣기 하세요'); }
+    catch { prompt('아래 내용을 복사하세요', text); }
+  }
+
+  // 시간: 한국시간 기준 표시
+  const W = ['일', '월', '화', '수', '목', '금', '토'];
+  function kst(iso) {
+    const d = new Date(new Date(iso).getTime() + 9 * 3600e3);
+    return { M: d.getUTCMonth() + 1, D: d.getUTCDate(), w: W[d.getUTCDay()], h: String(d.getUTCHours()).padStart(2, '0'), m: String(d.getUTCMinutes()).padStart(2, '0') };
+  }
+  const fmtDT = (iso) => { const k = kst(iso); return `${k.M}/${k.D}(${k.w}) ${k.h}:${k.m}`; };
+  function gameLabel(g) {
+    const d = new Date(g.game_date + 'T00:00:00Z');
+    return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${W[d.getUTCDay()]})${g.start_time ? ' ' + g.start_time : ''}`;
+  }
+  function leftStr(ms) {
+    const m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
+    if (d >= 1) return `${d}일 ${h % 24}시간 남음`;
+    if (h >= 1) return `${h}시간 ${m % 60}분 남음`;
+    return `${Math.max(m, 1)}분 남음`;
+  }
+
+  // ---------- 시작 ----------
+  async function main() {
+    if (!C.SUPABASE_URL || C.SUPABASE_URL.includes('여기에')) {
+      $('#view').innerHTML = `<div class="card"><h2>설정이 필요해요</h2><p class="meta">docs/config.js 파일에 Supabase 주소와 키를 넣어 주세요. (설치 안내서 3·4단계)</p></div>`;
+      return;
+    }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.addEventListener('message', (m) => { if (m.data === 'resubscribe' && token) syncPush(); });
+    }
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; renderBanner(); });
+    window.addEventListener('appinstalled', () => { deferredPrompt = null; toast('설치 완료! 홈 화면 아이콘으로 열어 주세요'); renderBanner(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && token && state) refresh(); });
+    $$('#tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; render(); window.scrollTo(0, 0); }));
+
+    const u = new URL(location.href);
+    const t = u.searchParams.get('t');
+    if (t) { token = t.toUpperCase(); store.set(token); }
+    else token = store.get();
+    if (token) {
+      // 주소에 개인코드를 남겨 두면 아이폰 '홈 화면에 추가' 시 로그인 상태가 유지됨
+      if (!t) { u.searchParams.set('t', token); history.replaceState(null, '', u); }
+      await refresh(true);
+    } else {
+      renderLogin();
+    }
+  }
+
+  async function refresh(first) {
+    try {
+      state = await api('app_state', { p_token: token });
+      skew = new Date(state.now).getTime() - Date.now();
+      if (state.me.is_admin && tab === 'admin') adminMembers = await api('admin_members', { p_token: token });
+      render();
+      if (first) syncPush();
+    } catch (e) {
+      if (e.code === 'INVALID_TOKEN') { logout(); renderLogin('개인코드가 바뀌었거나 맞지 않아요. 다시 로그인해 주세요.'); }
+      else if (first) $('#view').innerHTML = `<div class="empty">연결에 실패했어요<br><small>${esc(e.message)}</small><br><br><button class="btn ghost" onclick="location.reload()">다시 시도</button></div>`;
+      else toast('연결 실패: ' + e.message);
+    }
+  }
+
+  function logout() {
+    token = null; state = null; store.set(null);
+    const u = new URL(location.href); u.searchParams.delete('t'); history.replaceState(null, '', u);
+  }
+
+  // ---------- 로그인 ----------
+  function renderLogin(msg) {
+    $('#tabs').classList.add('hidden');
+    $('#who').textContent = '';
+    renderBanner();
+    const jc = new URL(location.href).searchParams.get('j') || '';
+    $('#view').innerHTML = `
+      <div class="login">
+        <h1>⚾ ${esc($('#teamName').textContent)} 출석</h1>
+        <p>처음 한 번만 본인 이름을 선택하면 돼요.</p>
+        ${msg ? `<div class="notice warn">${esc(msg)}</div>` : ''}
+        <div class="form">
+          <label>팀 가입코드</label>
+          <input id="jc" value="${esc(jc)}" placeholder="단톡방 공지의 코드" autocapitalize="characters" autocomplete="off">
+          <div class="actions"><button class="btn" id="jcGo">이름 목록 보기</button></div>
+        </div>
+        <div id="names"></div>
+        <div class="sep">또는 개인코드로 로그인 (다른 기기·재설치)</div>
+        <div class="form">
+          <input id="pc" maxlength="6" placeholder="개인코드 6자리" autocapitalize="characters" autocomplete="off">
+          <div class="actions"><button class="btn ghost" id="pcGo">로그인</button></div>
+        </div>
+      </div>`;
+    const loadNames = async () => {
+      const code = $('#jc').value.trim();
+      if (!code) return toast('가입코드를 입력하세요');
+      try {
+        const r = await api('join_list', { p_code: code });
+        $('#teamName').textContent = r.team;
+        $('#names').innerHTML = `<p class="meta" style="margin-top:16px">본인 이름을 누르세요</p>
+          <div class="namegrid">${r.members.map((m) => `<button data-id="${m.id}" data-n="${esc(m.name)}" ${m.taken ? 'disabled' : ''}>${esc(m.name)}</button>`).join('')}</div>
+          <p class="meta" style="margin-top:10px">이름이 없거나 줄이 그어져 있으면 총무에게 문의하세요.</p>`;
+        $$('#names button').forEach((b) => b.addEventListener('click', async () => {
+          if (!confirm(`${b.dataset.n}님이 맞나요?`)) return;
+          try {
+            const c = await api('join_claim', { p_code: code, p_member: Number(b.dataset.id) });
+            await login(c.token);
+          } catch (e) { toast(e.message); }
+        }));
+      } catch (e) { toast(e.message); }
+    };
+    $('#jcGo').addEventListener('click', loadNames);
+    $('#pcGo').addEventListener('click', async () => {
+      const v = $('#pc').value.trim().toUpperCase();
+      if (v.length !== 6) return toast('6자리를 입력하세요');
+      await login(v);
+    });
+    if (jc) loadNames();
+  }
+
+  async function login(t) {
+    token = t; store.set(t);
+    const u = new URL(location.href); u.searchParams.set('t', t); u.searchParams.delete('j'); history.replaceState(null, '', u);
+    await refresh(true);
+    if (state) toast(`${state.me.name}님 환영해요!`);
+  }
+
+  // ---------- 설치·알림 배너 ----------
+  function renderBanner() {
+    let h = '';
+    if (inApp) {
+      h += `<div class="notice warn"><b>카카오톡 안에서 열렸어요</b>
+        앱 설치와 알림은 ${isIOS ? 'Safari' : 'Chrome'}에서만 돼요.
+        ${isIOS ? '오른쪽 아래 <b style="display:inline">⋯</b> → <b style="display:inline">다른 브라우저로 열기</b>(Safari)를 눌러 주세요.' : ''}
+        <div class="row"><button class="btn small" id="openExt">${isIOS ? 'Safari' : 'Chrome'}로 열기</button></div></div>`;
+    } else if (!standalone) {
+      if (isIOS) {
+        h += `<div class="notice info"><b>📲 아이폰: 홈 화면에 추가해야 알림이 와요</b>
+          <ol><li>아래쪽(또는 주소창 옆) <b style="display:inline">공유 버튼</b> □↑</li>
+          <li><b style="display:inline">홈 화면에 추가</b> → 추가</li>
+          <li>홈 화면의 <b style="display:inline">뱀브출석</b> 아이콘으로 열고 ‘알림 켜기’</li></ol>
+          ${token ? `<div class="meta" style="margin-top:8px">혹시 다시 로그인하라고 나오면 개인코드 <b style="display:inline">${esc(token)}</b> 입력</div>` : ''}</div>`;
+      } else if (deferredPrompt) {
+        h += `<div class="notice info"><b>📲 앱으로 설치하면 더 편해요</b>홈 화면에 아이콘이 생기고 알림을 받을 수 있어요.
+          <div class="row"><button class="btn small" id="install">앱 설치</button></div></div>`;
+      } else if (isAndroid) {
+        h += `<div class="notice info"><b>📲 앱으로 설치하기</b>Chrome 오른쪽 위 ⋮ → <b style="display:inline">앱 설치</b> 또는 <b style="display:inline">홈 화면에 추가</b></div>`;
+      }
+    }
+    if (token && !inApp) {
+      if (isIOS && !standalone) {
+        // 홈 화면 앱에서만 알림 가능 — 위 안내로 충분
+      } else if (!pushOK) {
+        h += `<div class="notice warn"><b>이 브라우저는 알림을 지원하지 않아요</b>${isIOS ? 'iOS 16.4 이상으로 업데이트해 주세요.' : 'Chrome 최신 버전을 사용해 주세요.'}</div>`;
+      } else if (Notification.permission === 'default') {
+        h += `<div class="notice"><b>🔔 알림을 켜 주세요</b>투표를 안 했을 때만 마감 전에 알려드려요.
+          <div class="row"><button class="btn small" id="pushOn">알림 켜기</button></div></div>`;
+      } else if (Notification.permission === 'denied') {
+        h += `<div class="notice warn"><b>알림이 차단돼 있어요</b>${isIOS ? '설정 → 알림 → 뱀브출석 → 알림 허용' : '설정 → 앱 → 뱀브출석(또는 Chrome) → 알림 허용'} 후 앱을 다시 열어 주세요.</div>`;
+      }
+    }
+    $('#banner').innerHTML = h;
+    $('#openExt')?.addEventListener('click', () => {
+      const url = location.href;
+      if (isKakao) location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url);
+      else if (isAndroid) location.href = `intent://${url.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`;
+      else shareText(url);
+    });
+    $('#install')?.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; renderBanner();
+    });
+    $('#pushOn')?.addEventListener('click', enablePush);
+  }
+
+  // ---------- 푸시 ----------
+  function b64ToU8(b64) {
+    const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  }
+  async function subscribe() {
+    const reg = await navigator.serviceWorker.ready;
+    const key = b64ToU8(C.VAPID_PUBLIC_KEY);
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && sub.options && sub.options.applicationServerKey) {
+      const cur = new Uint8Array(sub.options.applicationServerKey);
+      if (cur.length !== key.length || cur.some((v, i) => v !== key[i])) { await sub.unsubscribe(); sub = null; }
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const j = sub.toJSON();
+    await api('save_push', { p_token: token, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    if (state) state.me.push = Math.max(1, state.me.push);
+  }
+  async function enablePush() {
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { toast('알림이 허용되지 않았어요'); renderBanner(); return; }
+      await subscribe();
+      toast('알림이 켜졌어요 🔔');
+      testNotification();
+    } catch (e) { toast('알림 설정 실패: ' + e.message); }
+    renderBanner(); if (tab === 'me') render();
+  }
+  async function syncPush() {
+    if (!pushOK || Notification.permission !== 'granted' || (isIOS && !standalone)) return;
+    try { await subscribe(); } catch {}
+  }
+  async function testNotification() {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification('⚾ 알림 연결 완료', { body: '투표를 안 하면 마감 전에 이렇게 알려드려요.', icon: 'icons/icon-192.png', badge: 'icons/badge-72.png', tag: 'test' });
+    } catch (e) { toast('테스트 실패: ' + e.message); }
+  }
+
+  // ---------- 화면 ----------
+  function render() {
+    if (!state) return;
+    $('#teamName').textContent = state.team;
+    document.title = state.team + ' 출석';
+    $('#who').textContent = `${state.me.name}${state.me.is_admin ? ' · 총무' : ''}`;
+    $('#tabs').classList.remove('hidden');
+    $$('.admin-only').forEach((b) => b.classList.toggle('hidden', !state.me.is_admin));
+    if (tab === 'admin' && !state.me.is_admin) tab = 'vote';
+    $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    renderBanner();
+    ({ vote: renderVote, rank: renderRank, me: renderMe, admin: renderAdmin })[tab]();
+  }
+
+  // ----- 투표 -----
+  function renderVote() {
+    const games = state.games;
+    if (!games.length) {
+      $('#view').innerHTML = `<div class="empty">예정된 경기가 없어요<br><small>${state.me.is_admin ? '관리 탭에서 경기를 만들어 주세요' : '총무가 경기를 올리면 알려드릴게요'}</small></div>`;
+      return;
+    }
+    $('#view').innerHTML = games.map(gameCard).join('');
+    $$('.choice').forEach((b) => b.addEventListener('click', () => vote(Number(b.dataset.g), b.dataset.s)));
+    $$('.proxy button').forEach((b) => b.addEventListener('click', () => proxyVote(Number(b.dataset.g), Number(b.dataset.m), b.dataset.s || null)));
+  }
+
+  function gameCard(g) {
+    const vmap = Object.fromEntries(g.votes.map((v) => [v.member_id, v.status]));
+    const by = { yes: [], late: [], maybe: [], no: [], none: [] };
+    state.members.forEach((m) => by[vmap[m.id] || 'none'].push(m));
+    const att = by.yes.length + by.late.length;
+    const dl = new Date(g.deadline).getTime() - now();
+    const closed = dl <= 0;
+    const my = vmap[state.me.id];
+    const base = Math.max(g.min_players, att, 1);
+    const chip = (m, cls) => `<span class="chip ${cls}${m.id === state.me.id ? ' me' : ''}">${esc(m.name)}</span>`;
+    const group = (k, label) => by[k].length ? `<div class="group"><div class="h">${label} ${by[k].length}</div><div class="chips">${by[k].map((m) => chip(m, k)).join('')}</div></div>` : '';
+    const proxy = state.me.is_admin ? `
+      <details class="names"><summary>🛠 대리 응답 (카톡으로 답한 사람 입력)</summary>
+        <div class="proxy">${state.members.map((m) => `<div class="pr"><span>${esc(m.name)}</span><div class="pb">
+          ${Object.keys(ST).map((s) => `<button data-g="${g.id}" data-m="${m.id}" data-s="${s}" class="${vmap[m.id] === s ? 'on' : ''}">${ST[s].t}</button>`).join('')}
+          <button data-g="${g.id}" data-m="${m.id}" data-s="">✕</button></div></div>`).join('')}</div>
+      </details>` : '';
+    return `<section class="card">
+      <h2>${esc(gameLabel(g))} ${esc(g.title)}</h2>
+      ${g.place ? `<div class="meta">📍 ${esc(g.place)}</div>` : ''}
+      <span class="dl ${closed ? 'closed' : dl < 864e5 ? 'urgent' : ''}">${closed ? '투표 마감' : `마감 ${fmtDT(g.deadline)} · ${leftStr(dl)}`}</span>
+      <div class="gauge">
+        <div class="bar"><i style="width:${(by.yes.length / base) * 100}%;background:var(--yes)"></i><i style="width:${(by.late.length / base) * 100}%;background:var(--late)"></i></div>
+        <div class="txt"><span>참석 <b>${att}</b>명${by.late.length ? ` (늦참 ${by.late.length})` : ''} / 최소 ${g.min_players}명</span><span>미응답 ${by.none.length}명</span></div>
+      </div>
+      <div class="choices">${Object.entries(ST).map(([s, v]) => `<button class="choice ${s} ${my === s ? 'on' : ''}" data-g="${g.id}" data-s="${s}"><span class="e">${v.e}</span>${v.t}</button>`).join('')}</div>
+      <div class="mine">${my ? `내 응답: <b>${ST[my].t}</b>` : '아직 응답 안 했어요'}${closed ? ' · 마감 후 변경은 총무에게 알림이 가요' : ''}</div>
+      <details class="names"><summary>👥 명단 보기 (참석 ${att} · 불참 ${by.no.length} · 미정 ${by.maybe.length} · 미응답 ${by.none.length})</summary>
+        ${group('yes', '참석')}${group('late', '늦참')}${group('maybe', '미정')}${group('no', '불참')}${group('none', '미응답')}
+      </details>
+      ${proxy}
+    </section>`;
+  }
+
+  async function vote(gid, s) {
+    const g = state.games.find((x) => x.id === gid);
+    if (!g) return;
+    const prev = g.votes.find((v) => v.member_id === state.me.id);
+    if (prev && prev.status === s) return;
+    if (prev) prev.status = s; else g.votes.push({ member_id: state.me.id, status: s });
+    renderVote();
+    try { await api('cast_vote', { p_token: token, p_game: gid, p_status: s }); toast(`${ST[s].t}(으)로 응답했어요`); }
+    catch (e) { toast(e.message); }
+    refresh();
+  }
+  async function proxyVote(gid, mid, s) {
+    try { await api('admin_set_vote', { p_token: token, p_game: gid, p_member: mid, p_status: s }); toast('대리 응답 저장'); await refresh(); }
+    catch (e) { toast(e.message); }
+  }
+
+  // ----- 순위 -----
+  function renderRank() {
+    const list = state.stats.filter((s) => s.total > 0);
+    const rows = list.map((s, i) => {
+      const pct = s.total ? Math.round((s.attended / s.total) * 100) : 0;
+      return `<li><span class="n ${i < 3 ? 'top' : ''}">${i + 1}</span><span class="nm">${esc(s.name)}${s.id === state.me.id ? ' <span class="tag">나</span>' : ''}</span>
+        <span class="pct"><div class="bar"><i style="width:${pct}%"></i></div><small>${s.attended}/${s.total}경기 · ${pct}%</small></span></li>`;
+    }).join('');
+    $('#view').innerHTML = `<section class="card rank"><h2>🏆 ${state.season} 시즌 출석 순위</h2>
+      <div class="meta">참석·늦참으로 응답한 지난 경기 기준</div>
+      ${list.length ? `<ol>${rows}</ol>` : '<div class="empty">아직 지난 경기가 없어요</div>'}</section>`;
+  }
+
+  // ----- 내 정보 -----
+  function renderMe() {
+    const perm = pushOK ? Notification.permission : 'unsupported';
+    const pushTxt = !pushOK ? (isIOS && !standalone ? '홈 화면 앱에서 켤 수 있어요' : '이 브라우저는 미지원')
+      : perm === 'granted' ? (state.me.push ? '켜짐 ✅' : '연결 중…') : perm === 'denied' ? '차단됨 ❌' : '꺼짐';
+    $('#view').innerHTML = `
+      <section class="card"><h2>${esc(state.me.name)}님</h2>
+        <div class="meta">다른 폰이나 재설치 후에는 아래 개인코드로 로그인하세요.</div>
+        <div class="code" style="margin-top:12px">${esc(state.me.token)}</div>
+      </section>
+      <section class="card"><h2>🔔 알림</h2>
+        <div class="meta">상태: ${pushTxt}</div>
+        <div class="form"><div class="actions">
+          ${pushOK && perm !== 'granted' && perm !== 'denied' ? '<button class="btn" id="meOn">알림 켜기</button>' : ''}
+          ${pushOK && perm === 'granted' ? '<button class="btn ghost" id="meTest">테스트 알림</button><button class="btn ghost" id="meResync">다시 연결</button>' : ''}
+        </div></div>
+        <div class="meta" style="margin-top:10px">투표 안 한 경기만, 마감 ${(state.settings?.remind_hours || [48, 24, 3]).join('·')}시간 전쯤 알려드려요. 밤에는 보내지 않아요.</div>
+      </section>
+      <section class="card"><button class="btn danger" id="meOut">로그아웃</button></section>`;
+    $('#meOn')?.addEventListener('click', enablePush);
+    $('#meTest')?.addEventListener('click', testNotification);
+    $('#meResync')?.addEventListener('click', async () => { try { await subscribe(); toast('다시 연결했어요'); render(); } catch (e) { toast(e.message); } });
+    $('#meOut').addEventListener('click', () => { if (confirm('로그아웃할까요? 개인코드를 꼭 기억해 두세요.')) { logout(); renderLogin(); } });
+  }
+
+  // ----- 관리 -----
+  function nextSat() {
+    const k = new Date(now() + 9 * 3600e3);
+    const add = (6 - k.getUTCDay() + 7) % 7 || 7;
+    k.setUTCDate(k.getUTCDate() + add);
+    return k.toISOString().slice(0, 10);
+  }
+  function deadlineFor(dateStr) {
+    const d = new Date(dateStr + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10) + 'T21:00';
+  }
+
+  async function renderAdmin() {
+    if (!adminMembers) {
+      $('#view').innerHTML = '<div class="loading">불러오는 중…</div>';
+      try { adminMembers = await api('admin_members', { p_token: token }); } catch (e) { toast(e.message); return; }
+    }
+    const s = state.settings;
+    const ms = adminMembers.filter((m) => m.active);
+    const noPush = ms.filter((m) => !m.push);
+    const sat = nextSat();
+    $('#view').innerHTML = `
+      <section class="card form"><h2>➕ 경기 만들기</h2>
+        <div class="two"><div><label>경기 날짜</label><input type="date" id="gDate" value="${sat}"></div>
+          <div><label>시작 시간</label><input type="time" id="gTime" value="08:00"></div></div>
+        <div class="two"><div><label>제목</label><input id="gTitle" value="정기 경기"></div>
+          <div><label>장소</label><input id="gPlace" placeholder="예: 드림볼파크"></div></div>
+        <label>투표 마감 (한국시간)</label><input type="datetime-local" id="gDl" value="${deadlineFor(sat)}">
+        <div class="two"><div><label>최소 인원</label><input type="number" id="gMin" value="9" min="1"></div>
+          <div><label>반복 생성</label><select id="gRep">${[1, 2, 3, 4, 5, 8, 12].map((n) => `<option value="${n}">${n === 1 ? '이번 1경기' : `매주 ${n}경기`}</option>`).join('')}</select></div></div>
+        <div class="actions"><button class="btn" id="gSave">경기 올리기</button></div>
+        <div class="meta" style="margin-top:8px">알림은 마감 7일 전부터 나가니 한 달치를 미리 만들어도 괜찮아요.</div>
+      </section>
+
+      <section class="card"><h2>📅 예정 경기</h2>
+        ${state.games.length ? state.games.map((g) => `<div class="mlist"><div class="m"><div class="l"><b>${esc(gameLabel(g))} ${esc(g.title)}</b>
+          <small>${g.place ? esc(g.place) + ' · ' : ''}마감 ${fmtDT(g.deadline)} · 응답 ${g.votes.length}/${state.members.length}</small></div>
+          <div class="r"><button class="btn small danger" data-del="${g.id}">삭제</button></div></div></div>`).join('') : '<div class="meta">없음</div>'}
+      </section>
+
+      <section class="card"><h2>📣 단톡방 안내</h2>
+        <div class="meta">팀 가입코드</div><div class="code" style="margin:8px 0 12px">${esc(s.join_code)}</div>
+        <button class="btn" id="shareJoin">안내문 공유 (단톡방에 붙여넣기)</button>
+      </section>
+
+      <section class="card form"><h2>👥 회원 (${ms.length}명 · 알림 켬 ${ms.length - noPush.length}명)</h2>
+        ${noPush.length ? `<div class="notice warn" style="margin-top:10px"><b>알림 안 켠 회원 ${noPush.length}명</b>${noPush.map((m) => esc(m.name)).join(', ')}
+          <div class="row"><button class="btn small" id="copyNoPush">독려 메시지 복사</button></div></div>` : ''}
+        <label>회원 추가 (줄바꿈 또는 쉼표로 여러 명)</label>
+        <textarea id="newNames" placeholder="홍길동&#10;김철수&#10;박영희"></textarea>
+        <div class="actions"><button class="btn" id="addNames">추가</button></div>
+        <div class="mlist" style="margin-top:12px">${adminMembers.map((m) => `
+          <div class="m"><div class="l"><b>${esc(m.name)}</b>${m.is_admin ? '<span class="tag">총무</span>' : ''}${!m.active ? '<span class="tag x">탈퇴</span>' : ''}
+            ${m.active ? (m.push ? '<span class="tag ok">알림✓</span>' : m.claimed ? '<span class="tag x">알림✗</span>' : '<span class="tag">미가입</span>') : ''}
+            <small>개인코드 ${esc(m.token)}</small></div>
+            <div class="r"><select class="btn small ghost" data-mid="${m.id}">
+              <option value="">관리 ▾</option>
+              <option value="link">개인 링크 보내기</option>
+              <option value="rename">이름 변경</option>
+              <option value="admin">${m.is_admin ? '총무 해제' : '총무 지정'}</option>
+              <option value="active">${m.active ? '탈퇴 처리' : '복귀'}</option>
+              <option value="reset">기기 초기화(새 코드)</option>
+            </select></div></div>`).join('')}</div>
+      </section>
+
+      <section class="card form"><h2>⚙️ 설정</h2>
+        <label>팀 이름</label><input id="sTeam" value="${esc(s.team_name)}">
+        <label>팀 가입코드</label><input id="sJoin" value="${esc(s.join_code)}" autocapitalize="characters">
+        <label>미투표자 알림 시점 (마감 몇 시간 전, 쉼표로)</label><input id="sHours" value="${esc(s.remind_hours.join(','))}">
+        <div class="two"><div><label>방해금지 시작(시)</label><input type="number" id="sQs" min="0" max="23" value="${s.quiet_start}"></div>
+          <div><label>방해금지 끝(시)</label><input type="number" id="sQe" min="0" max="23" value="${s.quiet_end}"></div></div>
+        <div class="actions"><button class="btn" id="sSave">설정 저장</button></div>
+      </section>`;
+
+    let dlEdited = false;
+    $('#gDl').addEventListener('input', () => { dlEdited = true; });
+    $('#gDate').addEventListener('change', () => { if (!dlEdited && $('#gDate').value) $('#gDl').value = deadlineFor($('#gDate').value); });
+    $('#gSave').addEventListener('click', async () => {
+      const date = $('#gDate').value, dl = $('#gDl').value;
+      if (!date || !dl) return toast('날짜와 마감을 입력하세요');
+      const rep = Number($('#gRep').value);
+      try {
+        await api('admin_save_game', {
+          p_token: token, p_id: null, p_date: date, p_time: $('#gTime').value, p_title: $('#gTitle').value,
+          p_place: $('#gPlace').value, p_deadline: dl + ':00+09:00', p_min: Number($('#gMin').value) || 9, p_repeat: rep,
+        });
+        toast(rep > 1 ? `${rep}경기를 올렸어요` : '경기를 올렸어요'); await refresh();
+      } catch (e) { toast(e.message); }
+    });
+    $$('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('이 경기와 투표 기록을 삭제할까요?')) return;
+      try { await api('admin_delete_game', { p_token: token, p_id: Number(b.dataset.del) }); toast('삭제했어요'); await refresh(); } catch (e) { toast(e.message); }
+    }));
+    $('#shareJoin').addEventListener('click', () => shareText(
+`⚾ ${s.team_name} 출석 앱 오픈!
+앞으로 주말 경기 참석은 앱으로 투표해 주세요. 투표 안 하면 마감 전에 폰으로 알림이 갑니다.
+
+① 아래 링크 열기 → 본인 이름 선택
+${appUrl}?j=${s.join_code}
+(카톡에서 열리면 오른쪽 아래 ⋯ → 다른 브라우저로 열기)
+
+② 앱 설치
+· 아이폰: Safari 공유버튼 □↑ → '홈 화면에 추가' → 생긴 아이콘으로 실행
+· 안드로이드: Chrome에서 '앱 설치' 누르기
+
+③ 앱에서 '알림 켜기' 누르면 끝!
+팀 가입코드: ${s.join_code}`, s.team_name + ' 출석 앱'));
+    $('#copyNoPush')?.addEventListener('click', () => shareText(
+`${noPush.map((m) => m.name).join(', ')}님
+${s.team_name} 출석 앱 알림이 아직 꺼져 있어요 🙏 앱 설치 후 '알림 켜기' 한 번만 눌러 주세요!
+${appUrl}?j=${s.join_code}`));
+    $('#addNames').addEventListener('click', async () => {
+      const v = $('#newNames').value.trim(); if (!v) return;
+      try { const r = await api('admin_add_members', { p_token: token, p_names: v }); toast(`${r.added}명 추가`); adminMembers = null; await refresh(); } catch (e) { toast(e.message); }
+    });
+    $$('select[data-mid]').forEach((sel) => sel.addEventListener('change', async () => {
+      const act = sel.value; sel.value = '';
+      const m = adminMembers.find((x) => x.id === Number(sel.dataset.mid));
+      if (!act || !m) return;
+      const upd = (o) => api('admin_update_member', { p_token: token, p_id: m.id, p_name: null, p_active: null, p_admin: null, p_reset: false, ...o });
+      try {
+        if (act === 'link') {
+          return shareText(`${m.name}님, ${s.team_name} 출석 앱 개인 링크예요\n${appUrl}?t=${m.token}\n(개인코드 ${m.token} · 아이폰은 Safari로 열어 홈 화면에 추가)`);
+        }
+        if (act === 'rename') { const n = prompt('새 이름', m.name); if (!n) return; await upd({ p_name: n }); }
+        if (act === 'admin') { if (!confirm(`${m.name}님을 ${m.is_admin ? '총무 해제' : '총무로 지정'}할까요?`)) return; await upd({ p_admin: !m.is_admin }); }
+        if (act === 'active') { if (!confirm(`${m.name}님을 ${m.active ? '탈퇴 처리' : '복귀'}할까요?`)) return; await upd({ p_active: !m.active }); }
+        if (act === 'reset') { if (!confirm(`${m.name}님의 개인코드를 새로 만들고 기존 기기 연결을 끊을까요? (폰을 바꿨을 때)`)) return; await upd({ p_reset: true }); }
+        toast('저장했어요'); adminMembers = null; await refresh();
+      } catch (e) { toast(e.message); }
+    }));
+    $('#sSave').addEventListener('click', async () => {
+      const hours = $('#sHours').value.split(/[,\s]+/).map(Number).filter((n) => n > 0 && n < 24 * 14);
+      try {
+        await api('admin_save_settings', { p_token: token, p_team: $('#sTeam').value, p_join_code: $('#sJoin').value,
+          p_hours: hours.length ? hours : null, p_qs: Number($('#sQs').value), p_qe: Number($('#sQe').value) });
+        toast('설정 저장'); await refresh();
+      } catch (e) { toast(e.message); }
+    });
+  }
+
+  main();
+})();

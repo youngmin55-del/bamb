@@ -1,0 +1,489 @@
+-- =====================================================================
+--  뱀브야구단 출석 앱 — Supabase 데이터베이스 설정
+--  Supabase 대시보드 > SQL Editor 에 이 파일 전체를 붙여넣고 [Run]
+--  (여러 번 실행해도 안전합니다)
+-- =====================================================================
+
+-- ---------- 공통: 6자리 개인 코드 생성 ----------
+create or replace function gen_code() returns text
+language plpgsql volatile set search_path = public as $$
+declare
+  chars text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';  -- 헷갈리는 0,O,1,I 제외
+  r text := '';
+begin
+  for i in 1..6 loop
+    r := r || substr(chars, 1 + floor(random() * 32)::int, 1);
+  end loop;
+  return r;
+end $$;
+
+-- ---------- 테이블 ----------
+create table if not exists settings (
+  id           int primary key default 1 check (id = 1),
+  team_name    text not null default '뱀브야구단',
+  join_code    text not null default gen_code(),     -- 단톡방 공용 가입코드
+  remind_hours int[] not null default '{48,24,3}',   -- 마감 몇 시간 전에 미투표자 알림
+  quiet_start  int not null default 23,              -- 방해금지 시작(시)
+  quiet_end    int not null default 8                -- 방해금지 끝(시)
+);
+insert into settings (id) values (1) on conflict do nothing;
+
+create table if not exists members (
+  id         bigint generated always as identity primary key,
+  name       text not null,
+  token      text not null unique default gen_code(),
+  is_admin   boolean not null default false,
+  active     boolean not null default true,
+  claimed_at timestamptz,                             -- 본인이 앱에서 이름을 선택한 시각
+  created_at timestamptz not null default now()
+);
+
+create table if not exists games (
+  id          bigint generated always as identity primary key,
+  game_date   date not null,
+  start_time  time,
+  title       text not null default '정기 경기',
+  place       text,
+  deadline    timestamptz not null,
+  min_players int not null default 9,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists votes (
+  game_id    bigint not null references games(id) on delete cascade,
+  member_id  bigint not null references members(id) on delete cascade,
+  status     text not null check (status in ('yes','late','no','maybe')),
+  updated_at timestamptz not null default now(),
+  primary key (game_id, member_id)
+);
+
+create table if not exists push_subs (
+  id         bigint generated always as identity primary key,
+  member_id  bigint not null references members(id) on delete cascade,
+  endpoint   text not null unique,
+  p256dh     text not null,
+  auth       text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists notify_log (
+  game_id   bigint not null references games(id) on delete cascade,
+  member_id bigint not null references members(id) on delete cascade,
+  kind      text not null,
+  sent_at   timestamptz not null default now(),
+  primary key (game_id, member_id, kind)
+);
+
+create table if not exists admin_alerts (
+  id         bigint generated always as identity primary key,
+  game_id    bigint references games(id) on delete cascade,
+  body       text not null,
+  created_at timestamptz not null default now(),
+  sent_at    timestamptz
+);
+
+-- 앱(공개 키)에서는 테이블을 직접 못 읽게 막고, 아래 함수로만 접근
+alter table settings     enable row level security;
+alter table members      enable row level security;
+alter table games        enable row level security;
+alter table votes        enable row level security;
+alter table push_subs    enable row level security;
+alter table notify_log   enable row level security;
+alter table admin_alerts enable row level security;
+
+-- ---------- 내부 도우미 ----------
+create or replace function _me(p_token text) returns members
+language plpgsql security definer set search_path = public as $$
+declare m members;
+begin
+  select * into m from members where token = upper(trim(p_token)) and active;
+  if not found then raise exception 'INVALID_TOKEN'; end if;
+  return m;
+end $$;
+
+create or replace function _admin(p_token text) returns members
+language plpgsql security definer set search_path = public as $$
+declare m members;
+begin
+  m := _me(p_token);
+  if not m.is_admin then raise exception 'NOT_ADMIN'; end if;
+  return m;
+end $$;
+
+create or replace function _game_label(g games) returns text
+language sql immutable as $$
+  select to_char(g.game_date, 'FMMM/FMDD') || '(' ||
+         (array['일','월','화','수','목','금','토'])[extract(dow from g.game_date)::int + 1] || ')' ||
+         coalesce(' ' || to_char(g.start_time, 'HH24:MI'), '')
+$$;
+
+create or replace function _status_kr(s text) returns text
+language sql immutable as $$
+  select case s when 'yes' then '참석' when 'late' then '늦참' when 'no' then '불참'
+                when 'maybe' then '미정' else '미응답' end
+$$;
+
+-- ---------- 가입: 공용코드 + 이름 선택 ----------
+create or replace function join_list(p_code text) returns json
+language plpgsql security definer set search_path = public as $$
+declare s settings;
+begin
+  select * into s from settings where id = 1;
+  if upper(trim(p_code)) <> s.join_code then raise exception 'BAD_JOIN_CODE'; end if;
+  return json_build_object(
+    'team', s.team_name,
+    'members', (select coalesce(json_agg(json_build_object(
+                   'id', id, 'name', name,
+                   'taken', claimed_at is not null and claimed_at < now() - interval '2 hours')
+                 order by name), '[]')
+                from members where active));
+end $$;
+
+create or replace function join_claim(p_code text, p_member bigint) returns json
+language plpgsql security definer set search_path = public as $$
+declare s settings; m members;
+begin
+  select * into s from settings where id = 1;
+  if upper(trim(p_code)) <> s.join_code then raise exception 'BAD_JOIN_CODE'; end if;
+  select * into m from members where id = p_member and active;
+  if not found then raise exception 'NO_MEMBER'; end if;
+  -- 처음 선택 후 2시간 동안은 같은 이름 재선택 허용(아이폰 홈 화면 앱 재로그인용)
+  if m.claimed_at is not null and m.claimed_at < now() - interval '2 hours' then
+    raise exception 'ALREADY_TAKEN';
+  end if;
+  update members set claimed_at = coalesce(claimed_at, now()) where id = m.id;
+  return json_build_object('token', m.token);
+end $$;
+
+-- ---------- 앱 메인 데이터 ----------
+create or replace function app_state(p_token text) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  m members; s settings;
+  today date := (now() at time zone 'Asia/Seoul')::date;
+  season_start date := date_trunc('year', (now() at time zone 'Asia/Seoul'))::date;
+begin
+  m := _me(p_token);
+  select * into s from settings where id = 1;
+  return json_build_object(
+    'me', json_build_object('id', m.id, 'name', m.name, 'is_admin', m.is_admin, 'token', m.token,
+                            'push', (select count(*) from push_subs where member_id = m.id)),
+    'team', s.team_name,
+    'now', now(),
+    'settings', case when m.is_admin then json_build_object(
+                  'team_name', s.team_name, 'join_code', s.join_code, 'remind_hours', s.remind_hours,
+                  'quiet_start', s.quiet_start, 'quiet_end', s.quiet_end) end,
+    'members', (select coalesce(json_agg(json_build_object('id', id, 'name', name) order by name), '[]')
+                from members where active),
+    'games', (select coalesce(json_agg(x order by x.game_date, x.start_time nulls first), '[]') from (
+                select ga.id, ga.game_date, to_char(ga.start_time, 'HH24:MI') as start_time,
+                       ga.title, ga.place, ga.deadline, ga.min_players,
+                       (select coalesce(json_agg(json_build_object('member_id', v.member_id, 'status', v.status)), '[]')
+                          from votes v join members mm on mm.id = v.member_id and mm.active
+                         where v.game_id = ga.id) as votes
+                  from games ga
+                 where ga.game_date >= today
+                 order by ga.game_date, ga.start_time nulls first
+                 limit 12) x),
+    'season', extract(year from season_start),
+    'stats', (select coalesce(json_agg(x order by x.attended desc, x.name), '[]') from (
+                select mm.id, mm.name,
+                  (select count(*) from votes v join games ga on ga.id = v.game_id
+                    where v.member_id = mm.id and v.status in ('yes','late')
+                      and ga.game_date < today and ga.game_date >= season_start) as attended,
+                  (select count(*) from games ga
+                    where ga.game_date < today
+                      and ga.game_date >= greatest(season_start, (mm.created_at at time zone 'Asia/Seoul')::date)) as total
+                from members mm where mm.active) x)
+  );
+end $$;
+
+-- ---------- 투표 ----------
+create or replace function _set_vote(m members, p_game bigint, p_member bigint, p_status text, by_admin boolean)
+returns json language plpgsql security definer set search_path = public as $$
+declare g games; old text; who text;
+begin
+  select * into g from games where id = p_game;
+  if not found then raise exception 'NO_GAME'; end if;
+  if g.game_date < (now() at time zone 'Asia/Seoul')::date and not m.is_admin then
+    raise exception 'GAME_OVER';
+  end if;
+  if p_status is not null and p_status not in ('yes','late','no','maybe') then
+    raise exception 'BAD_STATUS';
+  end if;
+  select status into old from votes where game_id = p_game and member_id = p_member;
+  if p_status is null then
+    delete from votes where game_id = p_game and member_id = p_member;
+  else
+    insert into votes (game_id, member_id, status) values (p_game, p_member, p_status)
+    on conflict (game_id, member_id) do update set status = excluded.status, updated_at = now();
+  end if;
+  -- 마감 이후 본인 변경은 총무에게 알림
+  if now() >= g.deadline and not by_admin and coalesce(old, '') <> coalesce(p_status, '') then
+    select name into who from members where id = p_member;
+    insert into admin_alerts (game_id, body)
+    values (g.id, who || ': ' || _status_kr(old) || ' → ' || _status_kr(p_status) ||
+                  ' (' || _game_label(g) || ' 마감 후 변경)');
+  end if;
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function cast_vote(p_token text, p_game bigint, p_status text) returns json
+language plpgsql security definer set search_path = public as $$
+declare m members;
+begin
+  m := _me(p_token);
+  return _set_vote(m, p_game, m.id, p_status, false);
+end $$;
+
+-- ---------- 푸시 구독 저장 ----------
+create or replace function save_push(p_token text, p_endpoint text, p_p256dh text, p_auth text) returns json
+language plpgsql security definer set search_path = public as $$
+declare m members;
+begin
+  m := _me(p_token);
+  insert into push_subs (member_id, endpoint, p256dh, auth) values (m.id, p_endpoint, p_p256dh, p_auth)
+  on conflict (endpoint) do update
+    set member_id = excluded.member_id, p256dh = excluded.p256dh, auth = excluded.auth;
+  return json_build_object('ok', true);
+end $$;
+
+-- ---------- 총무(관리자) 기능 ----------
+create or replace function admin_members(p_token text) returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  return (select coalesce(json_agg(json_build_object(
+            'id', mm.id, 'name', mm.name, 'token', mm.token, 'is_admin', mm.is_admin,
+            'active', mm.active, 'claimed', mm.claimed_at is not null,
+            'push', (select count(*) from push_subs ps where ps.member_id = mm.id))
+          order by mm.active desc, mm.name), '[]') from members mm);
+end $$;
+
+create or replace function admin_add_members(p_token text, p_names text) returns json
+language plpgsql security definer set search_path = public as $$
+declare n text; added int := 0;
+begin
+  perform _admin(p_token);
+  foreach n in array regexp_split_to_array(coalesce(p_names, ''), '[\n,]+') loop
+    n := trim(n);
+    if n <> '' and not exists (select 1 from members where name = n and active) then
+      insert into members (name) values (n);
+      added := added + 1;
+    end if;
+  end loop;
+  return json_build_object('added', added);
+end $$;
+
+create or replace function admin_update_member(p_token text, p_id bigint, p_name text,
+                                               p_active boolean, p_admin boolean, p_reset boolean default false)
+returns json language plpgsql security definer set search_path = public as $$
+declare me members;
+begin
+  me := _admin(p_token);
+  if p_id = me.id and (p_admin = false or p_active = false) then
+    raise exception 'CANNOT_DEMOTE_SELF';
+  end if;
+  update members set
+    name = coalesce(nullif(trim(p_name), ''), name),
+    active = coalesce(p_active, active),
+    is_admin = coalesce(p_admin, is_admin),
+    claimed_at = case when p_reset then null else claimed_at end,
+    token = case when p_reset then gen_code() else token end
+  where id = p_id;
+  if p_reset then delete from push_subs where member_id = p_id; end if;
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function admin_save_game(p_token text, p_id bigint, p_date date, p_time text,
+    p_title text, p_place text, p_deadline timestamptz, p_min int, p_repeat int default 1)
+returns json language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  if p_id is null then
+    for i in 0 .. greatest(coalesce(p_repeat, 1), 1) - 1 loop
+      insert into games (game_date, start_time, title, place, deadline, min_players)
+      values (p_date + i * 7, nullif(p_time, '')::time, coalesce(nullif(trim(p_title), ''), '정기 경기'),
+              nullif(trim(p_place), ''), p_deadline + make_interval(days => i * 7), coalesce(p_min, 9));
+    end loop;
+  else
+    update games set game_date = p_date, start_time = nullif(p_time, '')::time,
+           title = coalesce(nullif(trim(p_title), ''), '정기 경기'), place = nullif(trim(p_place), ''),
+           deadline = p_deadline, min_players = coalesce(p_min, 9)
+     where id = p_id;
+  end if;
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function admin_delete_game(p_token text, p_id bigint) returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  delete from games where id = p_id;
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function admin_set_vote(p_token text, p_game bigint, p_member bigint, p_status text) returns json
+language plpgsql security definer set search_path = public as $$
+declare m members;
+begin
+  m := _admin(p_token);
+  return _set_vote(m, p_game, p_member, p_status, true);
+end $$;
+
+create or replace function admin_save_settings(p_token text, p_team text, p_join_code text,
+    p_hours int[], p_qs int, p_qe int) returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _admin(p_token);
+  update settings set
+    team_name = coalesce(nullif(trim(p_team), ''), team_name),
+    join_code = coalesce(nullif(upper(trim(p_join_code)), ''), join_code),
+    remind_hours = coalesce(p_hours, remind_hours),
+    quiet_start = coalesce(p_qs, quiet_start),
+    quiet_end = coalesce(p_qe, quiet_end)
+  where id = 1;
+  return json_build_object('ok', true);
+end $$;
+
+-- ---------- 알림 대상 뽑기 (자동 발송기 전용) ----------
+create or replace function claim_notifications(p_now timestamptz default now())
+returns table (token text, endpoint text, p256dh text, auth text,
+               title text, body text, tag text, game_id bigint, vote_actions boolean)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare
+  s settings; g games; m members; v_status text;
+  hr int := extract(hour from (p_now at time zone 'Asia/Seoul'))::int;
+  today date := (p_now at time zone 'Asia/Seoul')::date;
+  h int; kinds text[]; newk text[]; lbl text; dl text; left_s text; lft interval;
+  ttl text; msg text; cnt_yes int; cnt_late int; cnt_no int; cnt_maybe int; cnt_none int;
+  none_names text; last_h int; a admin_alerts;
+begin
+  select * into s from settings where id = 1;
+
+  -- 방해금지 시간에는 아무것도 보내지 않음 (끝나면 밀린 알림이 나감)
+  if (s.quiet_start > s.quiet_end and (hr >= s.quiet_start or hr < s.quiet_end))
+     or (s.quiet_start < s.quiet_end and hr >= s.quiet_start and hr < s.quiet_end) then
+    return;
+  end if;
+
+  select min(x) into last_h from unnest(s.remind_hours) x;
+
+  for g in select * from games ga where ga.game_date >= today and ga.created_at <= p_now
+           order by ga.deadline loop
+    lbl := _game_label(g) || ' ' || g.title || coalesce(' @' || g.place, '');
+    dl  := to_char(g.deadline at time zone 'Asia/Seoul', 'FMMM/FMDD HH24:MI');
+
+    select count(*) filter (where vv.status = 'yes'), count(*) filter (where vv.status = 'late'),
+           count(*) filter (where vv.status = 'no'),  count(*) filter (where vv.status = 'maybe')
+      into cnt_yes, cnt_late, cnt_no, cnt_maybe
+      from votes vv join members mm on mm.id = vv.member_id and mm.active where vv.game_id = g.id;
+
+    if p_now < g.deadline - interval '7 days' then
+      continue;  -- 한 달치를 미리 만들어도, 마감 7일 전부터 알림 시작
+    elsif p_now < g.deadline then
+      -- (1) 미투표자·미정 리마인드
+      for m in select mm.* from members mm
+                where mm.active and exists (select 1 from push_subs ps where ps.member_id = mm.id)
+                  and not exists (select 1 from votes vv where vv.game_id = g.id and vv.member_id = mm.id
+                                   and vv.status <> 'maybe') loop
+        select vv.status into v_status from votes vv where vv.game_id = g.id and vv.member_id = m.id;
+        kinds := case when v_status = 'maybe' then '{}'::text[] else array['open'] end;
+        foreach h in array s.remind_hours loop
+          if p_now >= g.deadline - make_interval(hours => h) then kinds := kinds || ('r' || h); end if;
+        end loop;
+        select array_agg(k) into newk from unnest(kinds) k
+         where not exists (select 1 from notify_log l where l.game_id = g.id and l.member_id = m.id and l.kind = k);
+        continue when newk is null;
+        insert into notify_log (game_id, member_id, kind) select g.id, m.id, k from unnest(newk) k;
+
+        if newk = array['open'] then
+          ttl := '⚾ ' || s.team_name || ' 참석 투표';
+          msg := lbl || E'\n참석 여부를 알려주세요 (마감 ' || dl || ')';
+        else
+          lft := g.deadline - p_now;
+          left_s := case when lft >= interval '1 day'
+                           then extract(day from lft)::int || '일 ' || extract(hour from lft)::int || '시간'
+                         when lft >= interval '1 hour' then extract(hour from lft)::int || '시간'
+                         else greatest(extract(minute from lft)::int, 1) || '분' end;
+          ttl := case when v_status = 'maybe' then '🤔 미정 → 확정해 주세요' else '⏰ 아직 투표 안 하셨어요' end;
+          msg := lbl || E'\n마감까지 ' || left_s || ' 남음 (' || dl || ')';
+        end if;
+        return query select m.token, ps.endpoint, ps.p256dh, ps.auth, ttl, msg,
+                            'game-' || g.id, g.id, true
+                       from push_subs ps where ps.member_id = m.id;
+      end loop;
+
+      -- (2) 마지막 리마인드 시점에 인원 부족이면 총무에게 경보
+      if last_h is not null and p_now >= g.deadline - make_interval(hours => last_h)
+         and cnt_yes + cnt_late < g.min_players then
+        for m in select mm.* from members mm where mm.active and mm.is_admin
+                  and not exists (select 1 from notify_log l where l.game_id = g.id and l.member_id = mm.id and l.kind = 'short') loop
+          insert into notify_log (game_id, member_id, kind) values (g.id, m.id, 'short');
+          return query select m.token, ps.endpoint, ps.p256dh, ps.auth,
+                              '⚠️ 인원 부족 경보',
+                              lbl || E'\n현재 참석 ' || (cnt_yes + cnt_late) || '명 / 최소 ' || g.min_players || '명 (마감 ' || dl || ')',
+                              'short-' || g.id, g.id, false
+                         from push_subs ps where ps.member_id = m.id;
+        end loop;
+      end if;
+
+    else
+      -- (3) 마감: 총무에게 결과 요약, 참석자에게 확정 안내
+      select count(*), string_agg(mm.name, ', ' order by mm.name) into cnt_none, none_names
+        from members mm where mm.active
+         and not exists (select 1 from votes vv where vv.game_id = g.id and vv.member_id = mm.id);
+
+      for m in select mm.* from members mm where mm.active
+                and not exists (select 1 from notify_log l where l.game_id = g.id and l.member_id = mm.id and l.kind = 'final') loop
+        insert into notify_log (game_id, member_id, kind) values (g.id, m.id, 'final');
+        select vv.status into v_status from votes vv where vv.game_id = g.id and vv.member_id = m.id;
+        if m.is_admin then
+          ttl := case when cnt_yes + cnt_late < g.min_players then '⚠️ 투표 마감 · 인원 부족' else '📋 투표 마감 결과' end;
+          msg := lbl || E'\n참석 ' || cnt_yes || ' · 늦참 ' || cnt_late || ' · 불참 ' || cnt_no ||
+                 ' · 미정 ' || cnt_maybe || ' · 미응답 ' || cnt_none ||
+                 coalesce(E'\n미응답: ' || none_names, '');
+        elsif v_status in ('yes', 'late') then
+          ttl := '✅ 경기 확정';
+          msg := lbl || E'\n참석 ' || (cnt_yes + cnt_late) || '명으로 마감됐어요. 경기장에서 봬요!';
+        else
+          continue;
+        end if;
+        return query select m.token, ps.endpoint, ps.p256dh, ps.auth, ttl, msg,
+                            'final-' || g.id, g.id, false
+                       from push_subs ps where ps.member_id = m.id;
+      end loop;
+    end if;
+  end loop;
+
+  -- (4) 마감 후 변경 알림 → 총무
+  for a in select * from admin_alerts where sent_at is null order by id loop
+    update admin_alerts set sent_at = p_now where id = a.id;
+    return query select mm.token, ps.endpoint, ps.p256dh, ps.auth, '🔄 마감 후 변경', a.body,
+                        'alert-' || a.id, a.game_id, false
+                   from members mm join push_subs ps on ps.member_id = mm.id
+                  where mm.active and mm.is_admin;
+  end loop;
+end $$;
+
+-- ---------- 권한: 앱(anon)은 아래 함수만 호출 가능 ----------
+revoke execute on all functions in schema public from public, anon, authenticated;
+grant execute on function join_list(text), join_claim(text, bigint), app_state(text),
+  cast_vote(text, bigint, text), save_push(text, text, text, text),
+  admin_members(text), admin_add_members(text, text),
+  admin_update_member(text, bigint, text, boolean, boolean, boolean),
+  admin_save_game(text, bigint, date, text, text, text, timestamptz, int, int),
+  admin_delete_game(text, bigint), admin_set_vote(text, bigint, bigint, text),
+  admin_save_settings(text, text, text, int[], int, int)
+to anon, authenticated;
+grant execute on function claim_notifications(timestamptz) to service_role;
+
+-- ---------- 첫 총무 계정 (이름은 바꿔도 됩니다) ----------
+insert into members (name, is_admin)
+select '이영민', true
+where not exists (select 1 from members where is_admin);
+
+-- 실행 후 아래 결과의 token(6자리)이 총무 개인 코드입니다
+select name, token as "총무 개인코드", (select join_code from settings) as "팀 가입코드"
+from members where is_admin;
