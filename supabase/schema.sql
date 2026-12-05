@@ -181,13 +181,25 @@ language plpgsql security definer set search_path = public as $$
 declare
   m members; s settings;
   today date := (now() at time zone 'Asia/Seoul')::date;
-  season_start date := date_trunc('year', (now() at time zone 'Asia/Seoul'))::date;
+  win_start date := (now() at time zone 'Asia/Seoul')::date - 90;   -- 최근 3개월
+  streak int := 0; best int := 0; cur int := 0; r record;
 begin
   m := _me(p_token);
   select * into s from settings where id = 1;
+  -- 연속 참석(최근 경기부터 거꾸로) · 최고 연속 기록
+  for r in select (select v.status from votes v where v.game_id = ga.id and v.member_id = m.id) as st
+             from games ga where ga.game_date < today order by ga.game_date desc, ga.start_time desc nulls last loop
+    exit when r.st is null or r.st not in ('yes', 'late');
+    streak := streak + 1;
+  end loop;
+  for r in select (select v.status from votes v where v.game_id = ga.id and v.member_id = m.id) as st
+             from games ga where ga.game_date < today order by ga.game_date, ga.start_time nulls first loop
+    if r.st in ('yes', 'late') then cur := cur + 1; best := greatest(best, cur); else cur := 0; end if;
+  end loop;
   return json_build_object(
     'me', json_build_object('id', m.id, 'name', m.name, 'is_admin', m.is_admin, 'token', m.token, 'phone', m.phone, 'back_no', m.back_no, 'role', m.role,
-                            'push', (select count(*) from push_subs where member_id = m.id)),
+                            'push', (select count(*) from push_subs where member_id = m.id),
+                            'streak', streak, 'best_streak', best),
     'team', s.team_name,
     'now', now(),
     'settings', case when m.is_admin then json_build_object(
@@ -205,15 +217,20 @@ begin
                  where ga.game_date >= today
                  order by ga.game_date, ga.start_time nulls first
                  limit 12) x),
-    'season', extract(year from season_start),
-    'stats', (select coalesce(json_agg(x order by x.attended desc, x.name), '[]') from (
-                select mm.id, mm.name,
+    'history', (select coalesce(json_agg(x order by x.game_date desc, x.start_time desc nulls last), '[]') from (
+                select ga.id, ga.game_date, to_char(ga.start_time, 'HH24:MI') as start_time, ga.place,
+                       (select coalesce(json_agg(json_build_object('member_id', v.member_id, 'status', v.status)), '[]')
+                          from votes v join members mm on mm.id = v.member_id and mm.active
+                         where v.game_id = ga.id) as votes
+                  from games ga
+                 where ga.game_date < today and ga.game_date >= win_start) x),
+    'window_days', 90,
+    'stats', (select coalesce(json_agg(x order by x.attended desc, x.back_no nulls last, x.name), '[]') from (
+                select mm.id, mm.name, mm.back_no,
                   (select count(*) from votes v join games ga on ga.id = v.game_id
                     where v.member_id = mm.id and v.status in ('yes','late')
-                      and ga.game_date < today and ga.game_date >= season_start) as attended,
-                  (select count(*) from games ga
-                    where ga.game_date < today
-                      and ga.game_date >= greatest(season_start, (mm.created_at at time zone 'Asia/Seoul')::date)) as total
+                      and ga.game_date < today and ga.game_date >= win_start) as attended,
+                  (select count(*) from games ga where ga.game_date < today and ga.game_date >= win_start) as total
                 from members mm where mm.active) x)
   );
 end $$;
