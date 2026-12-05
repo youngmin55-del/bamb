@@ -152,7 +152,7 @@ begin
     'members', (select coalesce(json_agg(json_build_object(
                    'id', id, 'name', name, 'back_no', back_no,
                    'taken', claimed_at is not null and claimed_at < now() - interval '2 hours')
-                 order by name), '[]')
+                 order by back_no nulls last, name), '[]')
                 from members where active));
 end $$;
 
@@ -190,7 +190,7 @@ begin
     'settings', case when m.is_admin then json_build_object(
                   'team_name', s.team_name, 'join_code', s.join_code, 'remind_hours', s.remind_hours,
                   'quiet_start', s.quiet_start, 'quiet_end', s.quiet_end) end,
-    'members', (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'back_no', back_no, 'role', role) order by name), '[]')
+    'members', (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'back_no', back_no, 'role', role) order by back_no nulls last, name), '[]')
                 from members where active),
     'games', (select coalesce(json_agg(x order by x.game_date, x.start_time nulls first), '[]') from (
                 select ga.id, ga.game_date, to_char(ga.start_time, 'HH24:MI') as start_time,
@@ -284,7 +284,7 @@ begin
             'id', mm.id, 'name', mm.name, 'token', mm.token, 'is_admin', mm.is_admin,
             'active', mm.active, 'claimed', mm.claimed_at is not null, 'phone', mm.phone, 'back_no', mm.back_no, 'role', mm.role,
             'push', (select count(*) from push_subs ps where ps.member_id = mm.id))
-          order by mm.active desc, mm.name), '[]') from members mm);
+          order by mm.active desc, mm.back_no nulls last, mm.name), '[]') from members mm);
 end $$;
 
 create or replace function admin_add_members(p_token text, p_names text) returns json
@@ -473,7 +473,7 @@ begin
 
     else
       -- (3) 마감: 운영진에게 결과 요약, 참석자에게 확정 안내
-      select count(*), string_agg(mm.name, ', ' order by mm.name) into cnt_none, none_names
+      select count(*), string_agg(mm.name, ', ' order by mm.back_no nulls last, mm.name) into cnt_none, none_names
         from members mm where mm.active
          and not exists (select 1 from votes vv where vv.game_id = g.id and vv.member_id = mm.id);
 
