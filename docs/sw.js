@@ -1,7 +1,7 @@
 /* 뱀브야구단 출석 — 서비스워커 (푸시 알림 · 오프라인) */
 importScripts('config.js');
 const C = self.APP_CONFIG || {};
-const CACHE = 'bamb-v3';
+const CACHE = 'bamb-v4';
 const ASSETS = ['./', 'index.html', 'app.js', 'style.css', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/badge-72.png'];
 
@@ -19,7 +19,7 @@ self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request).then((r) => {
+    fetch(e.request, { cache: 'no-cache' }).then((r) => {
       if (r.ok) { const cp = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, cp)); }
       return r;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html')))
