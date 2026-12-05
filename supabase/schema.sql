@@ -478,6 +478,7 @@ grant execute on function join_list(text), join_claim(text, bigint), app_state(t
   admin_save_settings(text, text, text, int[], int, int)
 to anon, authenticated;
 grant execute on function claim_notifications(timestamptz) to service_role;
+grant select, insert, update, delete on all tables in schema public to service_role;
 
 -- ---------- 첫 총무 계정 (이름은 바꿔도 됩니다) ----------
 insert into members (name, is_admin)
