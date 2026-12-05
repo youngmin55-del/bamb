@@ -31,6 +31,37 @@ async function rest(path, init = {}) {
   return t ? JSON.parse(t) : null;
 }
 
+// ---------- 테스트 발송 (Actions에서 이름을 넣고 실행) ----------
+const TEST_NAME = env('TEST_NAME', false);
+if (TEST_NAME) {
+  const [m] = await rest(`members?select=id,name,token&active=eq.true&name=eq.${encodeURIComponent(TEST_NAME)}`);
+  if (!m) { console.error(`❌ '${TEST_NAME}' 회원이 없어요`); process.exit(1); }
+  const subs = await rest(`push_subs?select=endpoint,p256dh,auth&member_id=eq.${m.id}`);
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const [g] = await rest(`games?select=id,game_date,start_time,place,deadline&game_date=gte.${today}&order=deadline.asc&limit=1`);
+  const W = ['일', '월', '화', '수', '목', '금', '토'];
+  let body = '예정된 경기 참석 여부를 알려주세요';
+  if (g) {
+    const d = new Date(g.game_date + 'T00:00:00Z');
+    const k = new Date(new Date(g.deadline).getTime() + 9 * 3600e3);
+    const left = Math.max(0, new Date(g.deadline).getTime() - Date.now());
+    const h = Math.floor(left / 3600e3);
+    body = `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${W[d.getUTCDay()]})${g.start_time ? ' ' + g.start_time.slice(0, 5) : ''}${g.place ? ' · ' + g.place : ''}\n` +
+      `마감까지 ${h >= 24 ? Math.floor(h / 24) + '일 ' + (h % 24) + '시간' : h + '시간'} 남음 (${k.getUTCMonth() + 1}/${k.getUTCDate()} ${String(k.getUTCHours()).padStart(2, '0')}:${String(k.getUTCMinutes()).padStart(2, '0')})`;
+  }
+  console.log(`🧪 테스트: ${m.name} · 기기 ${subs.length}대`);
+  for (const sub of subs) {
+    try {
+      await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        JSON.stringify({ title: '⏰ 아직 투표 안 하셨어요 (테스트)', body, tag: 'test-' + Date.now(),
+          url: `${APP_URL}?t=${m.token}`, token: m.token, game: g ? g.id : null, actions: !!g }),
+        { TTL: 3600, urgency: 'high' });
+      console.log('  ✅', new URL(sub.endpoint).host);
+    } catch (e) { console.error('  ❌', new URL(sub.endpoint).host, e.statusCode, (e.body || '').toString().slice(0, 150)); }
+  }
+  process.exit(0);
+}
+
 const rows = await rest('rpc/claim_notifications', { method: 'POST', body: JSON.stringify({ p_sms: SMS_ON }) });
 const pushes = rows.filter((r) => r.channel !== 'sms');
 const smss = rows.filter((r) => r.channel === 'sms');
