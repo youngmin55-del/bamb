@@ -159,7 +159,7 @@
         const r = await api('join_list', { p_code: code });
         $('#teamName').textContent = r.team;
         $('#names').innerHTML = `<p class="meta" style="margin-top:16px">본인 이름을 누르세요</p>
-          <div class="namegrid">${r.members.map((m) => `<button data-id="${m.id}" data-n="${esc(m.name)}" ${m.taken ? 'disabled' : ''}>${esc(m.name)}</button>`).join('')}</div>
+          <div class="namegrid">${r.members.map((m) => `<button data-id="${m.id}" data-n="${esc(m.name)}" ${m.taken ? 'disabled' : ''}>${m.back_no != null ? `<small>${m.back_no}</small>` : ''}${esc(m.name)}</button>`).join('')}</div>
           <p class="meta" style="margin-top:10px">이름이 없거나 줄이 그어져 있으면 운영진에게 문의하세요.</p>`;
         $$('#names button').forEach((b) => b.addEventListener('click', async () => {
           if (!confirm(`${b.dataset.n}님이 맞나요?`)) return;
@@ -323,13 +323,13 @@
     const myRaw = vmap[state.me.id];
     const my = myRaw === 'yes' || myRaw === 'late' ? 'yes' : myRaw === 'no' ? 'no' : null;
     const d = new Date(g.game_date + 'T00:00:00Z');
-    const chip = (m) => `<span class="chip${m.id === state.me.id ? ' me' : ''}">${esc(m.name)}</span>`;
+    const chip = (m) => `<span class="chip${m.id === state.me.id ? ' me' : ''}">${m.back_no != null ? `<i>${m.back_no}</i>` : ''}${esc(m.name)}</span>`;
     const group = (k, label) => by[k].length ? `<div class="group"><div class="h">${label} ${by[k].length}명</div><div class="chips">${by[k].map(chip).join('')}</div></div>` : '';
     const proxy = state.me.is_admin ? `
       <details class="names"><summary>대리 입력 (카톡·전화로 답한 사람)</summary>
         <div class="proxy">${state.members.map((m) => {
           const v = vmap[m.id] === 'late' ? 'yes' : vmap[m.id];
-          return `<div class="pr"><span>${esc(m.name)}</span><div class="pb">
+          return `<div class="pr"><span>${m.back_no != null ? `<span class="no">${m.back_no}</span>` : ''}${esc(m.name)}</span><div class="pb">
             <button data-g="${g.id}" data-m="${m.id}" data-s="yes" class="${v === 'yes' ? 'on' : ''}">참석</button>
             <button data-g="${g.id}" data-m="${m.id}" data-s="no" class="${v === 'no' ? 'on' : ''}">불참</button>
             <button data-g="${g.id}" data-m="${m.id}" data-s="">✕</button></div></div>`;
@@ -457,9 +457,9 @@
         <textarea id="newNames" placeholder="홍길동&#10;김철수"></textarea>
         <div class="actions"><button class="btn" id="addNames">추가</button></div>
         <div class="mlist" style="margin-top:12px">${adminMembers.map((m) => `
-          <div class="m"><div class="l"><b>${esc(m.name)}</b>${m.is_admin ? '<span class="tag">운영진</span>' : ''}${!m.active ? '<span class="tag x">탈퇴</span>' : ''}
+          <div class="m"><div class="l"><b>${m.back_no != null ? `<span class="no">${m.back_no}</span>` : ''}${esc(m.name)}</b>${m.role ? `<span class="tag">${esc(m.role)}</span>` : ''}${m.is_admin ? '<span class="tag">운영진</span>' : ''}${!m.active ? '<span class="tag x">탈퇴</span>' : ''}
             ${m.active ? (m.push ? '<span class="tag ok">알림✓</span>' : m.claimed ? '<span class="tag x">알림✗</span>' : '<span class="tag">미가입</span>') : ''}
-            <small>개인코드 ${esc(m.token)}</small></div>
+            <small>${m.phone ? esc(m.phone.replace(/(\d{3})(\d{3,4})(\d{4})/, '$1-$2-$3')) + ' · ' : ''}코드 ${esc(m.token)}</small></div>
             <div class="r"><select class="btn small ghost" data-mid="${m.id}">
               <option value="">관리 ▾</option>
               <option value="link">개인 링크 보내기</option>

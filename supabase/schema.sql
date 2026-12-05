@@ -46,6 +46,8 @@ create table if not exists members (
 );
 
 alter table members add column if not exists phone text;
+alter table members add column if not exists back_no int;
+alter table members add column if not exists role text;
 
 create or replace function _phone(p text) returns text
 language sql immutable as $$
@@ -148,7 +150,7 @@ begin
   return json_build_object(
     'team', s.team_name,
     'members', (select coalesce(json_agg(json_build_object(
-                   'id', id, 'name', name,
+                   'id', id, 'name', name, 'back_no', back_no,
                    'taken', claimed_at is not null and claimed_at < now() - interval '2 hours')
                  order by name), '[]')
                 from members where active));
@@ -181,14 +183,14 @@ begin
   m := _me(p_token);
   select * into s from settings where id = 1;
   return json_build_object(
-    'me', json_build_object('id', m.id, 'name', m.name, 'is_admin', m.is_admin, 'token', m.token, 'phone', m.phone,
+    'me', json_build_object('id', m.id, 'name', m.name, 'is_admin', m.is_admin, 'token', m.token, 'phone', m.phone, 'back_no', m.back_no, 'role', m.role,
                             'push', (select count(*) from push_subs where member_id = m.id)),
     'team', s.team_name,
     'now', now(),
     'settings', case when m.is_admin then json_build_object(
                   'team_name', s.team_name, 'join_code', s.join_code, 'remind_hours', s.remind_hours,
                   'quiet_start', s.quiet_start, 'quiet_end', s.quiet_end) end,
-    'members', (select coalesce(json_agg(json_build_object('id', id, 'name', name) order by name), '[]')
+    'members', (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'back_no', back_no, 'role', role) order by name), '[]')
                 from members where active),
     'games', (select coalesce(json_agg(x order by x.game_date, x.start_time nulls first), '[]') from (
                 select ga.id, ga.game_date, to_char(ga.start_time, 'HH24:MI') as start_time,
@@ -280,7 +282,7 @@ begin
   perform _admin(p_token);
   return (select coalesce(json_agg(json_build_object(
             'id', mm.id, 'name', mm.name, 'token', mm.token, 'is_admin', mm.is_admin,
-            'active', mm.active, 'claimed', mm.claimed_at is not null, 'phone', mm.phone,
+            'active', mm.active, 'claimed', mm.claimed_at is not null, 'phone', mm.phone, 'back_no', mm.back_no, 'role', mm.role,
             'push', (select count(*) from push_subs ps where ps.member_id = mm.id))
           order by mm.active desc, mm.name), '[]') from members mm);
 end $$;
