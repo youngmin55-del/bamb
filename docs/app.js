@@ -157,7 +157,7 @@
       if (!code) return toast('가입코드를 입력하세요');
       try {
         const r = await api('join_list', { p_code: code });
-        $('#teamName').textContent = r.team;
+        $('#teamName').textContent = r.team + (r.staff ? ' 운영진' : '');
         $('#names').innerHTML = `<p class="meta" style="margin-top:16px">본인 이름을 누르세요</p>
           <div class="namegrid">${r.members.map((m) => `<button data-id="${m.id}" data-n="${esc(m.name)}" ${m.taken ? 'disabled' : ''}>${m.back_no != null ? `<small>${m.back_no}</small>` : ''}${esc(m.name)}</button>`).join('')}</div>
           <p class="meta" style="margin-top:10px">이름이 없거나 줄이 그어져 있으면 운영진에게 문의하세요.</p>`;
@@ -445,9 +445,13 @@
           <div class="r"><button class="btn small danger" data-del="${g.id}">삭제</button></div></div></div>`).join('') : '<div class="meta">없음</div>'}
       </section>
 
-      <section class="card"><h2>📣 단톡방 안내</h2>
-        <div class="meta">팀 가입코드</div><div class="code" style="margin:8px 0 12px">${esc(s.join_code)}</div>
-        <button class="btn" id="shareJoin">안내문 공유 (단톡방에 붙여넣기)</button>
+      <section class="card"><h2>📣 단톡방 링크</h2>
+        <div class="meta" style="margin-top:6px">링크를 열면 이름 목록이 나오고, 본인 이름만 누르면 가입돼요.</div>
+        <div class="linkbox"><b>👥 팀원방</b><small>${esc(appUrl)}?j=${esc(s.join_code)}</small>
+          <button class="btn small" id="shareJoin">팀원방 안내문 공유</button></div>
+        <div class="linkbox"><b>🛠 운영진방</b><small>${esc(appUrl)}?j=${esc(s.staff_code)}</small>
+          <div class="meta">운영진으로 지정된 사람 이름만 나와요</div>
+          <button class="btn small ghost" id="shareStaff">운영진방 안내문 공유</button></div>
       </section>
 
       <section class="card form"><h2>👥 회원 (${ms.length}명 · 알림 켬 ${ms.length - noPush.length}명)</h2>
@@ -511,6 +515,12 @@ ${appUrl}?j=${s.join_code}
 
 ③ 앱에서 '알림 켜기' 누르면 끝!
 팀 가입코드: ${s.join_code}`, s.team_name + ' 출석 앱'));
+    $('#shareStaff').addEventListener('click', () => shareText(
+`🛠 ${s.team_name} 출석 앱 (운영진용)
+아래 링크 열고 본인 이름 선택 → 홈 화면에 추가 → 알림 켜기
+${appUrl}?j=${s.staff_code}
+
+'관리' 탭에서 참석 투표를 올리고, 미응답자 확인·대리 입력을 할 수 있어요.`, s.team_name + ' 운영진'));
     $('#copyNoPush')?.addEventListener('click', () => shareText(
 `${noPush.map((m) => m.name).join(', ')}님
 ${s.team_name} 출석 앱 알림이 아직 꺼져 있어요 🙏 앱 설치 후 '알림 켜기' 한 번만 눌러 주세요!

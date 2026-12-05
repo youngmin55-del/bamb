@@ -33,6 +33,7 @@ create table if not exists settings (
 );
 insert into settings (id) values (1) on conflict do nothing;
 update settings set remind_hours = '{24,3}' where remind_hours = '{48,24,3}';
+alter table settings add column if not exists staff_code text not null default gen_code();
 
 create table if not exists members (
   id         bigint generated always as identity primary key,
@@ -146,14 +147,15 @@ language plpgsql security definer set search_path = public as $$
 declare s settings;
 begin
   select * into s from settings where id = 1;
-  if upper(trim(p_code)) <> s.join_code then raise exception 'BAD_JOIN_CODE'; end if;
+  if upper(trim(p_code)) not in (s.join_code, s.staff_code) then raise exception 'BAD_JOIN_CODE'; end if;
   return json_build_object(
-    'team', s.team_name,
+    'team', s.team_name, 'staff', upper(trim(p_code)) = s.staff_code,
     'members', (select coalesce(json_agg(json_build_object(
                    'id', id, 'name', name, 'back_no', back_no,
                    'taken', claimed_at is not null and claimed_at < now() - interval '2 hours')
                  order by back_no nulls last, name), '[]')
-                from members where active));
+                from members where active
+                 and (upper(trim(p_code)) <> s.staff_code or is_admin)));
 end $$;
 
 create or replace function join_claim(p_code text, p_member bigint, p_phone text default null) returns json
@@ -161,9 +163,10 @@ language plpgsql security definer set search_path = public as $$
 declare s settings; m members;
 begin
   select * into s from settings where id = 1;
-  if upper(trim(p_code)) <> s.join_code then raise exception 'BAD_JOIN_CODE'; end if;
+  if upper(trim(p_code)) not in (s.join_code, s.staff_code) then raise exception 'BAD_JOIN_CODE'; end if;
   select * into m from members where id = p_member and active;
   if not found then raise exception 'NO_MEMBER'; end if;
+  if upper(trim(p_code)) = s.staff_code and not m.is_admin then raise exception 'NOT_ADMIN'; end if;
   -- 처음 선택 후 2시간 동안은 같은 이름 재선택 허용(아이폰 홈 화면 앱 재로그인용)
   if m.claimed_at is not null and m.claimed_at < now() - interval '2 hours' then
     raise exception 'ALREADY_TAKEN';
@@ -188,7 +191,7 @@ begin
     'team', s.team_name,
     'now', now(),
     'settings', case when m.is_admin then json_build_object(
-                  'team_name', s.team_name, 'join_code', s.join_code, 'remind_hours', s.remind_hours,
+                  'team_name', s.team_name, 'join_code', s.join_code, 'staff_code', s.staff_code, 'remind_hours', s.remind_hours,
                   'quiet_start', s.quiet_start, 'quiet_end', s.quiet_end) end,
     'members', (select coalesce(json_agg(json_build_object('id', id, 'name', name, 'back_no', back_no, 'role', role) order by back_no nulls last, name), '[]')
                 from members where active),

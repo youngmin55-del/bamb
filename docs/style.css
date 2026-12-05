@@ -146,3 +146,8 @@ details.guide ol { margin: 6px 0; }
 .chip i { font-style: normal; font-weight: 800; color: var(--sub); margin-right: 5px; font-size: 12px; }
 .namegrid button small { display: block; font-size: 11px; color: var(--sub); font-weight: 700; }
 .no { display: inline-block; min-width: 22px; margin-right: 6px; color: var(--sub); font-weight: 800; font-size: 13px; }
+
+.linkbox { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card2); }
+.linkbox b { display: block; }
+.linkbox small { display: block; color: var(--sub); word-break: break-all; margin: 4px 0 8px; font-size: 12.5px; }
+.linkbox .meta { margin: -4px 0 8px; }
