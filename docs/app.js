@@ -56,6 +56,15 @@
     const t = $('#toast'); t.textContent = msg; t.classList.add('show');
     clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200);
   }
+  async function copyText(t, btn) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(t); ok = true; } catch {
+      const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch {} ta.remove();
+    }
+    if (ok) { toast('복사했어요'); if (btn) { const o = btn.textContent; btn.textContent = '✓ 복사됨'; setTimeout(() => (btn.textContent = o), 1500); } }
+    else prompt('아래 내용을 길게 눌러 복사하세요', t);
+  }
   async function shareText(text, title) {
     try {
       if (navigator.share) { await navigator.share({ title: title || '뱀브출석', text }); return; }
@@ -590,9 +599,13 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
 
       <section class="card"><h2>📣 단톡방 링크</h2>
         <div class="meta" style="margin-top:6px">링크를 열면 이름 목록이 나오고, 본인 이름만 누르면 가입돼요.</div>
-        <div class="linkbox"><b>👥 팀원방</b><small>${esc(appUrl)}?j=${esc(s.join_code)}</small>
+        <div class="linkbox"><b>👥 팀원방</b>
+          <div class="cp"><span>가입코드 <b class="cd">${esc(s.join_code)}</b></span><button class="btn small ghost" data-copy="${esc(s.join_code)}">코드 복사</button></div>
+          <div class="cp"><small>${esc(appUrl)}?j=${esc(s.join_code)}</small><button class="btn small ghost" data-copy="${esc(appUrl)}?j=${esc(s.join_code)}">링크 복사</button></div>
           <button class="btn small" id="shareJoin">팀원방 안내문 공유</button></div>
-        <div class="linkbox"><b>🛠 운영진방</b><small>${esc(appUrl)}?j=${esc(s.staff_code)}</small>
+        <div class="linkbox"><b>🛠 운영진방</b>
+          <div class="cp"><span>가입코드 <b class="cd">${esc(s.staff_code)}</b></span><button class="btn small ghost" data-copy="${esc(s.staff_code)}">코드 복사</button></div>
+          <div class="cp"><small>${esc(appUrl)}?j=${esc(s.staff_code)}</small><button class="btn small ghost" data-copy="${esc(appUrl)}?j=${esc(s.staff_code)}">링크 복사</button></div>
           <div class="meta">운영진으로 지정된 사람 이름만 나와요</div>
           <button class="btn small ghost" id="shareStaff">운영진방 안내문 공유</button></div>
       </section>
@@ -690,6 +703,7 @@ ${appUrl}?j=${s.join_code}`));
       } catch (e) { toast(e.message); }
     }));
     loadYear();
+    $$('[data-copy]').forEach((b) => b.addEventListener('click', () => copyText(b.dataset.copy, b)));
     $('#sSave').addEventListener('click', async () => {
       const hours = $('#sHours').value.split(/[,\s]+/).map(Number).filter((n) => n > 0 && n < 24 * 14);
       try {

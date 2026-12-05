@@ -213,3 +213,9 @@ details.hist summary::-webkit-details-marker { display: none; }
 .ytable .yh { color: var(--sub); font-size: 12px; }
 .ytable .yr2 span:not(:nth-child(2)) , .ytable .yh span:not(:nth-child(2)) { text-align: center; }
 .ytable .yr2.win { background: #1f1d14; }
+
+.linkbox .cp { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
+.linkbox .cp small { margin: 0; flex: 1; min-width: 0; }
+.linkbox .cp span { font-size: 13.5px; color: var(--sub); }
+.linkbox .cd { display: inline; font: 800 16px ui-monospace, Menlo, monospace; letter-spacing: 2px; color: var(--text); margin-left: 4px; }
+.linkbox .cp .btn { flex-shrink: 0; }
