@@ -1,0 +1,42 @@
+/* ============================================================
+   2027 테마 — Pantone 2027 'Aqua Splash' + WGSN 'Energy Orange'
+   되돌리기: index.html에서 이 파일 링크 한 줄만 지우면 예전(머스타드)으로 복귀
+   예전 전체 스타일 백업: style-classic.css / git 태그 theme-classic-mustard
+   ============================================================ */
+:root {
+  --bg: #071317; --card: #0e1f24; --card2: #13292f; --line: #1d3a41;
+  --text: #e9f6f4; --sub: #8aa7aa; --accent: #7ad7d0;
+  --yes: #7ad7d0; --late: #ff8a4c; --no: #ff6b5b; --maybe: #7f9497;
+  --on-accent: #052427; --warm: #ff8a4c;
+  --acc-rgb: 122 215 208;
+}
+html, body { background: var(--bg); }
+header.top, .top { background: rgba(7,19,23,.92) !important; }
+#tabs, nav.tabs { background: rgba(9,22,26,.96) !important; }
+
+/* 강조색 위 글자 */
+.btn, .choice.on.yes, .proxy .pb button.on, .namegrid button:active, .gtype.tg, .seg button.on { color: var(--on-accent); }
+.choice.on.no { background: var(--text); border-color: var(--text); color: var(--on-accent); }
+.choice.yes.on { box-shadow: 0 0 0 3px rgb(var(--acc-rgb) / .25); }
+.gtype.tp { background: var(--text); color: var(--on-accent); }
+
+/* 노란 톤 박스 → 아쿠아 톤 */
+.notice, .rbadge, .rmsg.ok, .cmp.up, .kings li.meRow, .dl.urgent { background: #0f3236; }
+.notice { border-color: #245a5c; }
+.card.result, .card.calp { border-color: #245a5c; }
+.chip.yes, .g4, .g2 { border-color: #2f6b6b !important; }
+.rmsg.ok, .cmp.up { color: #a6ece6; }
+.dl.urgent { color: var(--warm); background: #2b1a12; }
+.rmsg.warn, .cmp.down { background: #2b1a12; color: #ffad7d; }
+.notice.warn { background: #2b1a12; border-color: #5e3420; }
+.rank .n.top { color: #a6ece6; }
+.bar.big i { background: linear-gradient(90deg, #4fc3bb, #a6ece6); }
+.pd.r1 { border-color: #2f6b6b; background: #0f3236; }
+.ytable .yr2.win { background: #0f2a2c; }
+
+/* 일정 카드 강조 그라데이션 */
+.card.game { border-left-color: rgb(var(--acc-rgb) / var(--a, 1));
+  background: linear-gradient(90deg, rgb(var(--acc-rgb) / calc(var(--a, 1) * .10)), transparent 55%), var(--card); }
+.card.game.result { border-left-color: rgb(233 246 244 / var(--a, 1)); background: var(--card); }
+.gnote { background: rgb(var(--acc-rgb) / .09); border-color: rgb(var(--acc-rgb) / .35); }
+.naverbox { border-color: #03c75a55; }
