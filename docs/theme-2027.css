@@ -4,35 +4,37 @@
    예전 전체 스타일 백업: style-classic.css / git 태그 theme-classic-mustard
    ============================================================ */
 :root {
-  --bg: #071317; --card: #0e1f24; --card2: #13292f; --line: #1d3a41;
-  --text: #e9f6f4; --sub: #8aa7aa; --accent: #85ced1;
-  --yes: #85ced1; --late: #ff8a4c; --no: #ff6b5b; --maybe: #7f9497;
-  --on-accent: #052427; --warm: #ff8a4c;
+  /* Pantone 2027 공식 팔레트 'A Place in Space' 기반
+     Galaxy Blue(배경) · Troposphere(카드) · Aqua Splash(강조) · Cosmic Sky(보조 글자) · Virtual Pink(경고) · Moonlite Mauve(보조) */
+  --bg: #0b1424; --card: #13203a; --card2: #1a2a49; --line: #2a3b5e;
+  --text: #eef1f8; --sub: #a9abc6; --accent: #85ced1;
+  --yes: #85ced1; --late: #e9568a; --no: #e9568a; --maybe: #8f7f8a;
+  --on-accent: #0b1f3a; --warm: #f06b98; --mauve: #d28fb0;
   --acc-rgb: 133 206 209;
 }
 html, body { background: var(--bg); }
-header.top, .top { background: rgba(7,19,23,.92) !important; }
-#tabs, nav.tabs { background: rgba(9,22,26,.96) !important; }
+header.top, .top { background: rgba(11,20,36,.92) !important; }
+#tabs, nav.tabs { background: rgba(13,23,42,.96) !important; }
 
 /* 강조색 위 글자 */
 .btn, .choice.on.yes, .proxy .pb button.on, .namegrid button:active, .gtype.tg, .seg button.on { color: var(--on-accent); }
 .choice.on.no { background: var(--text); border-color: var(--text); color: var(--on-accent); }
 .choice.yes.on { box-shadow: 0 0 0 3px rgb(var(--acc-rgb) / .25); }
-.gtype.tp { background: var(--text); color: var(--on-accent); }
+.gtype.tp { background: var(--mauve); color: #2a1023; }
 
 /* 노란 톤 박스 → 아쿠아 톤 */
-.notice, .rbadge, .rmsg.ok, .cmp.up, .kings li.meRow, .dl.urgent { background: #0f3236; }
-.notice { border-color: #245a5c; }
-.card.result, .card.calp { border-color: #245a5c; }
-.chip.yes, .g4, .g2 { border-color: #2f6b6b !important; }
+.notice, .rbadge, .rmsg.ok, .cmp.up, .kings li.meRow, .dl.urgent { background: #16324a; }
+.notice { border-color: #2f5d72; }
+.card.result, .card.calp { border-color: #2f5d72; }
+.chip.yes, .g4, .g2 { border-color: #3a6f86 !important; }
 .rmsg.ok, .cmp.up { color: #a6ece6; }
-.dl.urgent { color: var(--warm); background: #2b1a12; }
-.rmsg.warn, .cmp.down { background: #2b1a12; color: #ffad7d; }
-.notice.warn { background: #2b1a12; border-color: #5e3420; }
+.dl.urgent { color: var(--warm); background: #3a1730; }
+.rmsg.warn, .cmp.down { background: #3a1730; color: #f59ab9; }
+.notice.warn { background: #3a1730; border-color: #6a2a4e; }
 .rank .n.top { color: #a6ece6; }
 .bar.big i { background: linear-gradient(90deg, #4fc3bb, #a6ece6); }
-.pd.r1 { border-color: #2f6b6b; background: #0f3236; }
-.ytable .yr2.win { background: #0f2a2c; }
+.pd.r1 { border-color: #3a6f86; background: #16324a; }
+.ytable .yr2.win { background: #172b45; }
 
 /* 일정 카드 강조 그라데이션 */
 .card.game { border-left-color: rgb(var(--acc-rgb) / var(--a, 1));
