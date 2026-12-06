@@ -596,13 +596,25 @@
     const ios = `<a class="btn ${isIOS || !isAndroid ? '' : 'ghost'} cal" data-cal="ios" href="${calWebcal}">🍎 아이폰 캘린더</a>`;
     const g = `<a class="btn ${isAndroid ? '' : 'ghost'} cal" data-cal="google" href="${calGoogle}" target="_blank" rel="noopener">📅 구글 캘린더</a>`;
     return `<div class="calbtns">${isAndroid ? g + ios : ios + g}
+      <button class="btn ghost cal" data-naver>🟢 네이버 캘린더</button>
       <button class="btn ghost cal" data-copy="${calHttps}">🔗 주소 복사 (기타 캘린더)</button></div>
+      <div class="naverbox hidden">
+        <b>네이버 캘린더 연결 (처음 한 번, PC에서)</b>
+        <ol><li>아래 <b>주소 복사</b>를 누르세요</li>
+          <li>PC에서 <b>calendar.naver.com</b> 접속</li>
+          <li>왼쪽 <b>내 캘린더</b> 옆 <b>＋</b> → <b>URL로 구독하기</b></li>
+          <li>캘린더명에 <b>뱀브야구단</b>, <b>URL 추가</b> 칸에 붙여넣고 <b>저장</b></li></ol>
+        <div class="meta">PC에서 한 번 연결하면 폰 네이버 캘린더 앱에도 자동으로 보여요. 구독 추가는 PC 웹에서만 돼요.</div>
+        <div class="row"><button class="btn small" data-copy="${calHttps}">주소 복사</button>
+          <a class="btn small ghost" href="https://calendar.naver.com" target="_blank" rel="noopener">네이버 캘린더 열기</a></div>
+      </div>
       <div class="meta" style="margin-top:8px">한 번만 연결하면 운영진이 경기·연습 일정을 올릴 때마다 내 캘린더에 자동으로 들어가요.
       삼성 캘린더는 '구글 캘린더'로 연결하면 함께 보여요. (반영까지 몇 시간 걸릴 수 있어요)</div>`;
   }
   function bindCal() {
     $$('[data-cal]').forEach((a) => a.addEventListener('click', () => { calState.set('done'); setTimeout(() => render(), 800); }));
-    $$('.calbtns [data-copy]').forEach((b) => b.addEventListener('click', () => { copyText(b.dataset.copy, b); calState.set('done'); }));
+    $$('.calbtns [data-copy], .naverbox [data-copy]').forEach((b) => b.addEventListener('click', () => { copyText(b.dataset.copy, b); calState.set('done'); }));
+    $$('[data-naver]').forEach((b) => b.addEventListener('click', () => { b.closest('.calbtns').nextElementSibling.classList.toggle('hidden'); }));
     $('#calLater')?.addEventListener('click', () => { calState.set('later'); render(); });
   }
   function calPrompt() {
