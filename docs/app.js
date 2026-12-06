@@ -347,9 +347,12 @@
 
   // ----- 투표 -----
   // 일정 종류: 경기 / 연습 / 기타(직접 입력)
+  const GTYPES = [['청백전', '🆚'], ['친선경기', '⚾'], ['연습', '🏃']];
   function typeOf(g) {
     const t = (g.title || '').trim();
     if (!t || t === '정기 경기' || t === '경기') return { t: '경기', e: '⚾', c: 'tg' };
+    if (t === '청백전') return { t, e: '🆚', c: 'tg' };
+    if (t === '친선경기') return { t, e: '⚾', c: 'tg' };
     if (t === '연습') return { t: '연습', e: '🏃', c: 'tp' };
     return { t, e: '📌', c: 'to' };
   }
@@ -729,8 +732,8 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
     $('#view').innerHTML = `
       <section class="card form ${eg ? 'editing' : ''}" id="gForm"><h2>${eg ? `✏️ 투표 수정 · ${esc(gameLabel(eg))}` : '➕ 참석 투표 올리기'}</h2>
         <label>종류</label>
-        <div class="seg" id="gType">${['경기', '연습'].map((t) => `<button type="button" data-t="${t}" class="${(eg ? typeOf(eg).t : '경기') === t ? 'on' : ''}">${t === '경기' ? '⚾ 경기' : '🏃 연습'}</button>`).join('')}
-          <input id="gTypeEtc" placeholder="기타 직접입력" value="${eg && !['경기', '연습'].includes(typeOf(eg).t) ? esc(typeOf(eg).t) : ''}"></div>
+        <div class="seg seg4" id="gType">${GTYPES.map(([t, e]) => `<button type="button" data-t="${t}" class="${(eg ? typeOf(eg).t : '친선경기') === t ? 'on' : ''}">${e} ${t}</button>`).join('')}
+          <input id="gTypeEtc" placeholder="✏️ 기타 직접입력" value="${eg && !GTYPES.some(([t]) => t === typeOf(eg).t) ? esc(typeOf(eg).t) : ''}"></div>
         <div class="two"><div><label>날짜</label><input type="date" id="gDate" value="${eg ? eg.game_date : sat}"></div>
           <div><label>시간</label><input type="time" id="gTime" value="${eg ? (eg.start_time || '') : '08:00'}"></div></div>
         <label>장소</label><input id="gPlace" placeholder="예: 기장 드림볼파크" value="${eg ? esc(eg.place || '') : ''}">
@@ -805,7 +808,7 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
       if (!date || !dl) return toast('날짜와 마감을 입력하세요');
       try {
         await api('admin_save_game', {
-          p_token: token, p_id: eg ? eg.id : null, p_date: date, p_time: $('#gTime').value, p_title: ($('#gTypeEtc').value.trim() || ($('#gType .on')?.dataset.t) || '경기'),
+          p_token: token, p_id: eg ? eg.id : null, p_date: date, p_time: $('#gTime').value, p_title: ($('#gTypeEtc').value.trim() || ($('#gType .on')?.dataset.t) || '친선경기'),
           p_place: $('#gPlace').value, p_deadline: dl + ':00+09:00', p_min: eg ? eg.min_players : 9, p_repeat: 1, p_note: $('#gNote').value,
         });
         toast(eg ? '수정했어요. 변경 내용이 팀원들에게 알림으로 가요' : '투표를 올렸어요. 팀원들에게 알림이 갑니다');
