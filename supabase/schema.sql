@@ -553,6 +553,35 @@ begin
   end loop;
 end $$;
 
+-- ---------- 알림 자동 실행 (5분마다 + 새 경기 올리는 즉시) ----------
+alter table settings add column if not exists notify_url text;
+alter table settings add column if not exists cron_secret text not null default md5(random()::text || clock_timestamp()::text);
+create extension if not exists pg_net;
+create extension if not exists pg_cron;
+
+create or replace function _kick_notify() returns void
+language plpgsql security definer set search_path = public as $$
+declare s settings;
+begin
+  select * into s from settings where id = 1;
+  if s.notify_url is null then return; end if;
+  perform net.http_post(url := s.notify_url,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', s.cron_secret),
+    body := '{}'::jsonb);
+end $$;
+
+create or replace function _games_kick() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform _kick_notify();
+  return null;
+end $$;
+drop trigger if exists games_kick on games;
+create trigger games_kick after insert or update on games for each statement execute function _games_kick();
+
+select cron.unschedule(jobid) from cron.job where jobname = 'bamb-notify';
+select cron.schedule('bamb-notify', '*/5 * * * *', 'select public._kick_notify()');
+
 -- ---------- 권한: 앱(anon)은 아래 함수만 호출 가능 ----------
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function join_list(text), join_claim(text, bigint, text), app_state(text), set_my_phone(text, text),

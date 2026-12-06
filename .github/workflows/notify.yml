@@ -1,14 +1,9 @@
-name: 출석 알림 발송
+name: 캘린더 백업 갱신
 
 on:
   schedule:
-    - cron: '7,37 * * * *'   # 30분마다 (방해금지 시간은 자동으로 건너뜀)
+    - cron: '17 */6 * * *'    # 백업용 (알림 발송은 Supabase에서 5분마다)
   workflow_dispatch:         # Actions 탭에서 [Run workflow]로 즉시 실행
-    inputs:
-      test_name:
-        description: '테스트 알림 받을 회원 이름 (비우면 정상 발송)'
-        required: false
-        default: ''
 
 permissions:
   contents: write
@@ -26,23 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install --omit=dev --no-audit --no-fund
-      - run: node scripts/send-push.mjs
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
-          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
-          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
-          APP_URL: ${{ secrets.APP_URL }}
-          SOLAPI_API_KEY: ${{ secrets.SOLAPI_API_KEY }}
-          SOLAPI_API_SECRET: ${{ secrets.SOLAPI_API_SECRET }}
-          SMS_FROM: ${{ secrets.SMS_FROM }}
-          TEST_NAME: ${{ github.event.inputs.test_name }}
-          KAKAO_PFID: ${{ secrets.KAKAO_PFID }}
-          KAKAO_TEMPLATE_ID: ${{ secrets.KAKAO_TEMPLATE_ID }}
       - name: 캘린더 일정 갱신
-        if: ${{ github.event.inputs.test_name == '' || github.event.inputs.test_name == null }}
         run: |
           node scripts/make-ics.mjs
           if [ -n "$(git status --porcelain docs/bamb.ics)" ]; then

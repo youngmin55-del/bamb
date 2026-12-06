@@ -26,7 +26,7 @@
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const appUrl = location.origin + location.pathname.replace(/index\.html$/, '');
-  const calHttps = appUrl + 'bamb.ics';
+  const calHttps = (C.SUPABASE_URL || '') + '/functions/v1/notify/bamb.ics';  // 실시간 일정 피드
   const calWebcal = calHttps.replace(/^https?:/, 'webcal:');
   const calGoogle = 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(calWebcal);
   const calState = { get: () => { try { return localStorage.getItem('bamb_cal'); } catch { return null; } }, set: (v) => { try { localStorage.setItem('bamb_cal', v); } catch {} } };
