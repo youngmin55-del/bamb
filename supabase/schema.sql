@@ -567,7 +567,8 @@ begin
   if s.notify_url is null then return; end if;
   perform net.http_post(url := s.notify_url,
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', s.cron_secret),
-    body := '{}'::jsonb);
+    body := '{}'::jsonb,
+    timeout_milliseconds := 55000);
 end $$;
 
 create or replace function _games_kick() returns trigger
