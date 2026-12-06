@@ -15,6 +15,44 @@
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  const ICONS = {
+    ball: '<circle class="f" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9"/><path d="M6.6 5.4c1.9 1.9 2.8 4 2.8 6.6s-.9 4.7-2.8 6.6M17.4 5.4c-1.9 1.9-2.8 4-2.8 6.6s.9 4.7 2.8 6.6"/>',
+    trophy: '<path class="f" d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4.5v1.5A3.5 3.5 0 0 0 8 11M17 6h2.5v1.5A3.5 3.5 0 0 1 16 11M12 14v4M8.5 21h7M9.5 18h5"/>',
+    user: '<circle class="f" cx="12" cy="8" r="4"/><path class="f" d="M4.5 21c0-4.1 3.4-7 7.5-7s7.5 2.9 7.5 7z"/><circle cx="12" cy="8" r="4"/><path d="M4.5 21c0-4.1 3.4-7 7.5-7s7.5 2.9 7.5 7"/>',
+    sliders: '<circle class="f" cx="15" cy="6" r="2.6"/><circle class="f" cx="9" cy="12" r="2.6"/><circle class="f" cx="17" cy="18" r="2.6"/><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+    vs: '<circle class="f" cx="12" cy="12" r="6"/><path d="M4 5l7 7M20 5l-7 7M9.5 13.5l-5 5M14.5 13.5l5 5"/><path d="M3 20l2.5-.5M21 20l-2.5-.5M3.5 4l3 .5M20.5 4l-3 .5"/>',
+    run: '<circle class="f" cx="15" cy="4.5" r="2.6"/><circle class="f" cx="10" cy="15" r="5"/><circle cx="15" cy="4.5" r="1.8"/><path d="M5 11.5l3.5-3h4.5l2.5 4h3M12 8.5l-2.5 6 3.5 2.5V22M9.5 14.5L7 21"/>',
+    tag: '<path class="f" d="M3.5 12.5V4h8.5l9 9-8.5 8.5-9-9z"/><path d="M3.5 12.5V4h8.5l9 9-8.5 8.5-9-9z"/><circle cx="8" cy="8.5" r="1.3"/>',
+    pin: '<path class="f" d="M12 21.5s-7-6.3-7-11.8a7 7 0 0 1 14 0c0 5.5-7 11.8-7 11.8z"/><path d="M12 21.5s-7-6.3-7-11.8a7 7 0 0 1 14 0c0 5.5-7 11.8-7 11.8z"/><circle cx="12" cy="9.7" r="2.6"/>',
+    mega: '<path class="f" d="M3.5 10v4h3.5l8.5 5V5L7 10H3.5z"/><path d="M3.5 10v4h3.5l8.5 5V5L7 10H3.5z"/><path d="M19 9a4.2 4.2 0 0 1 0 6"/>',
+    edit: '<path class="f" d="M4 20h4L19.5 8.5l-4-4L4 16v4z"/><path d="M4 20h4L19.5 8.5l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+    plus: '<circle class="f" cx="12" cy="12" r="9"/><path d="M12 5v14M5 12h14"/>',
+    list: '<rect class="f" x="5" y="4" width="14" height="17" rx="2.5"/><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 3.5h6M9 10h6M9 14h6M9 18h3"/>',
+    cal: '<path class="f" d="M3.5 7.5a2.5 2.5 0 0 1 2.5-2.5h12a2.5 2.5 0 0 1 2.5 2.5V10h-17z"/><rect class="f" x="3.5" y="5" width="17" height="15.5" rx="2.5" style="opacity:.14"/><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    palette: '<path class="f" d="M12 3a9 9 0 0 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.5-1-2.6 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><path d="M12 3a9 9 0 0 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.5-1-2.6 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r=".6"/><circle cx="10" cy="7" r=".6"/><circle cx="15" cy="7.5" r=".6"/>',
+    phone: '<rect class="f" x="6.5" y="2.5" width="11" height="19" rx="2.5"/><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18h2"/>',
+    bell: '<path class="f" d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15L6 16z"/><path d="M10 21h4"/>',
+    users: '<circle class="f" cx="9" cy="8" r="3.5"/><path class="f" d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6z"/><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.2.6 3.5 2.8 3.5 6"/>',
+    crown: '<path class="f" d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/>',
+    flame: '<path class="f" d="M12 22c4 0 7-2.8 7-6.8 0-4.2-3.5-6.7-4.5-11.2-2.3 1.7-3 3.8-3 5.6-1.3-.8-2-2.1-2.2-3.4C7 8.2 5 11 5 15.2 5 19.2 8 22 12 22z"/><path d="M12 22c4 0 7-2.8 7-6.8 0-4.2-3.5-6.7-4.5-11.2-2.3 1.7-3 3.8-3 5.6-1.3-.8-2-2.1-2.2-3.4C7 8.2 5 11 5 15.2 5 19.2 8 22 12 22z"/>',
+    sprout: '<path class="f" d="M12 12c0-4-3-6.5-7.5-6.5 0 4 3 6.5 7.5 6.5zM12 11c0-3.5 2.5-6.5 7-6.5 0 4-2.5 6.5-7 6.5z"/><path d="M12 21v-9M12 12c0-4-3-6.5-7.5-6.5 0 4 3 6.5 7.5 6.5zM12 10.5c0-3.5 2.5-6 7-6 0 4-2.5 6.5-7 6.5"/>',
+    medal: '<circle class="f" cx="12" cy="15" r="5.5"/><circle cx="12" cy="15" r="5.5"/><path d="M8.5 10.5L6 3h4l2 4 2-4h4l-2.5 7.5"/>',
+    link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+    check: '<circle class="f" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+    alert: '<path class="f" d="M12 3.5l9.5 17h-19z"/><path d="M12 3.5l9.5 17h-19L12 3.5z"/><path d="M12 10v4.5M12 17.5h.01"/>',
+    gear: '<circle class="f" cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+    spark: '<path class="f" d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+    sun: '<circle class="f sunf" cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+    cloudsun: '<circle class="f sunf" cx="9" cy="10.5" r="3.8"/><path class="f" d="M8 20.5h9.5a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8.4 14 3.3 3.3 0 0 0 8 20.5z"/><path d="M9 3.5v1.3M3.9 5.6l.9.9M14.1 5.6l-.9.9M2.5 10.5h1.3M12.4 8.6A4 4 0 0 0 5.3 12"/><path d="M8 20.5h9.5a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8.4 14 3.3 3.3 0 0 0 8 20.5z"/>',
+    cloud: '<path class="f" d="M7 19h10a4 4 0 0 0 .6-8 5.5 5.5 0 0 0-10.7 1.2A3.4 3.4 0 0 0 7 19z"/><path d="M7 19h10a4 4 0 0 0 .6-8 5.5 5.5 0 0 0-10.7 1.2A3.4 3.4 0 0 0 7 19z"/>',
+    fog: '<path class="f" d="M7 14h10a3.6 3.6 0 0 0 .5-7.2 5 5 0 0 0-9.7 1.1A3 3 0 0 0 7 14z"/><path d="M7 14h10a3.6 3.6 0 0 0 .5-7.2 5 5 0 0 0-9.7 1.1A3 3 0 0 0 7 14zM4 17.5h16M7 21h10"/>',
+    rain: '<path class="f" d="M7 14.5h10a3.7 3.7 0 0 0 .5-7.4 5.2 5.2 0 0 0-10 1.2A3.1 3.1 0 0 0 7 14.5z"/><path d="M7 14.5h10a3.7 3.7 0 0 0 .5-7.4 5.2 5.2 0 0 0-10 1.2A3.1 3.1 0 0 0 7 14.5zM8.5 17.5l-1 3M12.5 17.5l-1 3M16.5 17.5l-1 3"/>',
+    snow: '<path class="f" d="M7 14.5h10a3.7 3.7 0 0 0 .5-7.4 5.2 5.2 0 0 0-10 1.2A3.1 3.1 0 0 0 7 14.5z"/><path d="M7 14.5h10a3.7 3.7 0 0 0 .5-7.4 5.2 5.2 0 0 0-10 1.2A3.1 3.1 0 0 0 7 14.5zM8 18h.01M12 19h.01M16 18h.01M10 21.5h.01M14 21.5h.01"/>',
+    storm: '<path class="f" d="M7 14.5h10a3.7 3.7 0 0 0 .5-7.4 5.2 5.2 0 0 0-10 1.2A3.1 3.1 0 0 0 7 14.5z"/><path class="f sunf" d="M12.5 16l-2 3.5h3.5L12 23z"/><path d="M7 14.5h10a3.7 3.7 0 0 0 .5-7.4 5.2 5.2 0 0 0-10 1.2A3.1 3.1 0 0 0 7 14.5zM12.5 16l-2 3.5h3.5L12 23"/>',
+    refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>'
+  };
+  const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
   const ST = {
     yes: { t: '참석', e: '🙋' }, late: { t: '늦참', e: '🏃' },
     no: { t: '불참', e: '🙅' }, maybe: { t: '미정', e: '🤔' },
@@ -163,7 +201,7 @@
     const jc = new URL(location.href).searchParams.get('j') || '';
     $('#view').innerHTML = `
       <div class="login">
-        <h1>⚾ ${esc($('#teamName').textContent)} 출석</h1>
+        <h1>${ic('ball')} ${esc($('#teamName').textContent)} 출석</h1>
         <p>처음 한 번만 본인 이름을 선택하면 돼요.</p>
         ${msg ? `<div class="notice warn">${esc(msg)}</div>` : ''}
         <div class="form">
@@ -216,18 +254,18 @@
   // ---------- 설치 안내 (아이폰·안드로이드 모두) ----------
   function installGuide(withTitle) {
     const B = (t) => `<b style="display:inline">${t}</b>`;
-    const ios = `<details class="guide" ${isIOS || (!isIOS && !isAndroid) ? 'open' : ''}><summary>🍎 아이폰</summary>
+    const ios = `<details class="guide" ${isIOS || (!isIOS && !isAndroid) ? 'open' : ''}><summary>${ic('phone')} 아이폰</summary>
       <ol><li>${B('Safari')}로 이 페이지 열기</li>
       <li>아래쪽 ${B('공유 버튼 □↑')} → ${B('홈 화면에 추가')}</li>
       <li>홈 화면의 ${B('뱀브출석')} 아이콘으로 열고 ${B('알림 켜기')}</li></ol>
       <div class="meta">iOS 16.4 이상 · 홈 화면 아이콘으로 열어야 알림이 와요</div></details>`;
-    const and = `<details class="guide" ${isAndroid ? 'open' : ''}><summary>🤖 안드로이드</summary>
+    const and = `<details class="guide" ${isAndroid ? 'open' : ''}><summary>${ic('phone')} 안드로이드</summary>
       <ol><li>${B('Chrome')}으로 이 페이지 열기</li>
       <li>${deferredPrompt ? `아래 ${B('앱 설치')} 버튼` : `오른쪽 위 ${B('⋮')} → ${B('앱 설치')} (또는 홈 화면에 추가)`}</li>
       <li>바탕화면 ${B('뱀브출석')} 아이콘으로 열고 ${B('알림 켜기')}</li></ol>
       <div class="meta">알림이 안 오면: 설정 → 애플리케이션 → Chrome → 알림 허용, 배터리 절전 앱에서 Chrome 빼기</div>
       ${deferredPrompt ? '<div class="row"><button class="btn small" id="install">앱 설치</button></div>' : ''}</details>`;
-    return `<div class="notice info">${withTitle ? '<b>📲 앱 설치 방법</b>' : ''}${isAndroid ? and + ios : ios + and}
+    return `<div class="notice info">${withTitle ? `<b>${ic('phone')} 앱 설치 방법</b>` : ''}${isAndroid ? and + ios : ios + and}
       ${token ? `<div class="meta" style="margin-top:8px">다시 로그인하라고 나오면 개인코드 ${B(esc(token))} 입력</div>` : ''}</div>`;
   }
 
@@ -255,10 +293,10 @@
       } else if (!pushOK) {
         h += `<div class="notice warn"><b>이 브라우저는 알림을 지원하지 않아요</b>${isIOS ? 'iOS 16.4 이상으로 업데이트해 주세요.' : 'Chrome 최신 버전을 사용해 주세요.'}</div>`;
       } else if (Notification.permission === 'default') {
-        h += `<div class="notice"><b>🔔 알림을 켜 주세요</b>투표를 안 했을 때만 마감 전에 알려드려요.
+        h += `<div class="notice"><b>${ic('bell')} 알림을 켜 주세요</b>투표를 안 했을 때만 마감 전에 알려드려요.
           <div class="row"><button class="btn small" id="pushOn">알림 켜기</button></div></div>`;
       } else if (Notification.permission === 'granted' && state && !state.me.push) {
-        h += `<div class="notice warn"><b>🔔 알림 연결이 끊겼어요</b>버튼을 눌러 다시 연결해 주세요.
+        h += `<div class="notice warn"><b>${ic('bell')} 알림 연결이 끊겼어요</b>버튼을 눌러 다시 연결해 주세요.
           <div class="row"><button class="btn small" id="pushOn">다시 연결</button></div></div>`;
       } else if (Notification.permission === 'denied') {
         h += `<div class="notice warn"><b>알림이 차단돼 있어요</b>${isIOS ? '설정 → 알림 → 뱀브출석 → 알림 허용' : '설정 → 앱 → 뱀브출석(또는 Chrome) → 알림 허용'} 후 앱을 다시 열어 주세요.</div>`;
@@ -347,14 +385,14 @@
 
   // ----- 투표 -----
   // 일정 종류: 경기 / 연습 / 기타(직접 입력)
-  const GTYPES = [['청백전', '🆚'], ['친선경기', '⚾'], ['연습', '🏃']];
+  const GTYPES = [['청백전', 'vs'], ['친선경기', 'ball'], ['연습', 'run']];
   function typeOf(g) {
     const t = (g.title || '').trim();
-    if (!t || t === '정기 경기' || t === '경기') return { t: '경기', e: '⚾', c: 'tg' };
-    if (t === '청백전') return { t, e: '🆚', c: 'tg' };
-    if (t === '친선경기') return { t, e: '⚾', c: 'tg' };
-    if (t === '연습') return { t: '연습', e: '🏃', c: 'tp' };
-    return { t, e: '📌', c: 'to' };
+    if (!t || t === '정기 경기' || t === '경기') return { t: '경기', e: ic('ball'), c: 'tg' };
+    if (t === '청백전') return { t, e: ic('vs'), c: 'tg' };
+    if (t === '친선경기') return { t, e: ic('ball'), c: 'tg' };
+    if (t === '연습') return { t: '연습', e: ic('run'), c: 'tp' };
+    return { t, e: ic('tag'), c: 'to' };
   }
 
   // ----- 출석 통계 (최근 3개월) -----
@@ -369,17 +407,17 @@
     return { attended: mine.attended, total, rate, avg, rank, n: list.length, streak: state.me.streak || 0, best: state.me.best_streak || 0 };
   }
   function grade(rate) {
-    if (rate == null) return { e: '🌱', t: '기록 쌓는 중', c: 'g0', msg: '경기·연습에 참석하면 출석률이 쌓여요' };
-    if (rate >= 90) return { e: '👑', t: '개근왕', c: 'g4', msg: '팀의 기둥! 이대로만 가요' };
-    if (rate >= 70) return { e: '🔥', t: '주전급', c: 'g3', msg: '꾸준함이 실력입니다' };
-    if (rate >= 50) return { e: '⚾', t: '레귤러', c: 'g2', msg: '조금만 더 나오면 주전급!' };
-    return { e: '🌱', t: '분발 필요', c: 'g1', msg: '다음 일정, 그라운드에서 봬요!' };
+    if (rate == null) return { e: ic('sprout'), t: '기록 쌓는 중', c: 'g0', msg: '경기·연습에 참석하면 출석률이 쌓여요' };
+    if (rate >= 90) return { e: ic('crown'), t: '개근왕', c: 'g4', msg: '팀의 기둥! 이대로만 가요' };
+    if (rate >= 70) return { e: ic('flame'), t: '주전급', c: 'g3', msg: '꾸준함이 실력입니다' };
+    if (rate >= 50) return { e: ic('ball'), t: '레귤러', c: 'g2', msg: '조금만 더 나오면 주전급!' };
+    return { e: ic('sprout'), t: '분발 필요', c: 'g1', msg: '다음 일정, 그라운드에서 봬요!' };
   }
   function motiveStrip() {
     const st = myStats(), gr = grade(st.rate);
     return `<button class="motive ${gr.c}" id="goRec">
       <span class="me">${gr.e}</span>
-      <span class="mt"><b>${gr.t}</b>${st.rate != null ? ` · 3개월 출석률 ${st.rate}%` : ''}${st.streak >= 2 ? ` · 🔥${st.streak}연속` : ''}</span>
+      <span class="mt"><b>${gr.t}</b>${st.rate != null ? ` · 3개월 출석률 ${st.rate}%` : ''}${st.streak >= 2 ? ` · ${ic('flame')}${st.streak}연속` : ''}</span>
       <span class="mr">기록 ›</span></button>`;
   }
 
@@ -423,8 +461,8 @@
     [/김해/, 35.230, 128.880], [/창원|마산|진해/, 35.230, 128.680], [/울산/, 35.540, 129.310],
   ];
   const spotOf = (place) => { const p = place || ''; const f = SPOTS.find(([re]) => re.test(p)); return f ? [f[1], f[2]] : [35.180, 129.075]; };
-  const WMO = (c) => c === 0 ? ['☀️', '맑음'] : c <= 2 ? ['🌤', '구름 조금'] : c === 3 ? ['☁️', '흐림'] : c <= 48 ? ['🌫', '안개']
-    : c <= 57 ? ['🌦', '이슬비'] : c <= 67 ? ['🌧', '비'] : c <= 77 ? ['🌨', '눈'] : c <= 82 ? ['🌧', '소나기'] : c <= 86 ? ['🌨', '눈'] : ['⛈', '뇌우'];
+  const WMO = (c) => [ic(c === 0 ? 'sun' : c <= 2 ? 'cloudsun' : c === 3 ? 'cloud' : c <= 48 ? 'fog' : c <= 67 ? 'rain' : c <= 77 ? 'snow' : c <= 82 ? 'rain' : c <= 86 ? 'snow' : 'storm'),
+    c === 0 ? '맑음' : c <= 2 ? '구름 조금' : c === 3 ? '흐림' : c <= 48 ? '안개' : c <= 57 ? '이슬비' : c <= 67 ? '비' : c <= 77 ? '눈' : c <= 82 ? '소나기' : c <= 86 ? '눈' : '뇌우'];
   const wxCache = {};
   async function wxFor(lat, lon) {
     const k = lat + ',' + lon;
@@ -441,7 +479,7 @@
       const startMs = new Date(`${g.game_date}T${g.start_time || '12:00'}:00+09:00`).getTime();
       const days = (startMs - now()) / 864e5;
       if (days < -0.2) continue;
-      if (days > 15) { el.innerHTML = '<span class="wxmuted">🌤 날씨는 경기 2주 전부터 보여요</span>'; continue; }
+      if (days > 15) { el.innerHTML = `<span class="wxmuted">${ic('cloudsun')} 날씨는 경기 2주 전부터 보여요</span>`; continue; }
       const [lat, lon] = spotOf(g.place);
       const d = await wxFor(lat, lon);
       if (!d || !d.hourly) continue;
@@ -475,33 +513,33 @@
     const closed = dl <= 0;
     const d = new Date(g.game_date + 'T00:00:00Z');
     const proxy = state.me.is_admin ? `
-      <button class="linkbtn" data-goedit="${g.id}">✏️ 이 투표 수정</button>
+      <button class="linkbtn" data-goedit="${g.id}">${ic('edit')} 이 투표 수정</button>
       <details class="names"><summary>대리 입력 (카톡·전화로 답한 사람)</summary>
         <div class="proxy">${state.members.map((m) => {
           const v = vmap[m.id] === 'late' ? 'yes' : vmap[m.id];
           return `<div class="pr"><span>${m.back_no != null ? `<span class="bno">${m.back_no}</span>` : ''}${esc(m.name)}</span><div class="pb">
             <button data-g="${g.id}" data-m="${m.id}" data-s="yes" class="${v === 'yes' ? 'on' : ''}">참석</button>
             <button data-g="${g.id}" data-m="${m.id}" data-s="no" class="${v === 'no' ? 'on' : ''}">불참</button>
-            <button data-g="${g.id}" data-m="${m.id}" data-s="">✕</button></div></div>`;
+            <button data-g="${g.id}" data-m="${m.id}" data-s="">${ic('x')}</button></div></div>`;
         }).join('')}</div>
       </details>` : '';
     const head = `
       <span class="gtype ${typeOf(g).c}">${typeOf(g).e} ${esc(typeOf(g).t)}</span>
       <div class="gdate">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 <span>(${W[d.getUTCDay()]})</span></div>
       ${g.start_time ? `<div class="gtime">${esc(g.start_time)}</div>` : ''}
-      ${g.place ? `<div class="gplace">📍 ${esc(g.place)}</div>` : ''}
+      ${g.place ? `<div class="gplace">${ic('pin')} ${esc(g.place)}</div>` : ''}
       <div class="gwx" data-wx="${g.id}"></div>
-      ${g.note ? `<div class="gnote">📢 ${esc(g.note).replace(/\n/g, '<br>')}</div>` : ''}`;
+      ${g.note ? `<div class="gnote">${ic('mega')} ${esc(g.note).replace(/\n/g, '<br>')}</div>` : ''}`;
     if (closed) {
       // 투표 마감 → 결과 화면
       const ok = by.yes.length >= (g.min_players || 9);
       return `<section class="card game result" ${fade}>
-        <div class="rbadge">📋 투표 결과 · 마감됨</div>
+        <div class="rbadge">${ic('list')} 투표 결과 · 마감됨</div>
         ${head}
         <div class="rnum"><div><b>${by.yes.length}</b><span>참석</span></div><div><b>${by.no.length}</b><span>불참</span></div><div><b>${by.none.length}</b><span>미응답</span></div></div>
-        <div class="rmsg ${ok ? 'ok' : 'warn'}">${ok ? `✅ ${typeOf(g).t} 확정! ${by.yes.length}명이 함께합니다` : `⚠️ 최소 인원(${g.min_players || 9}명)까지 ${(g.min_players || 9) - by.yes.length}명 부족`}</div>
-        <div class="mine">${my === 'yes' ? '🙌 나는 <b>참석</b> · 그라운드에서 봬요!' : my === 'no' ? '나는 <b>불참</b> · 변경하면 운영진에게 알림이 가요' : '나는 <b>미응답</b>'}</div>
-        ${group(by, 'yes', '✅ 참석 명단')}
+        <div class="rmsg ${ok ? 'ok' : 'warn'}">${ok ? `${ic('check')} ${typeOf(g).t} 확정! ${by.yes.length}명이 함께합니다` : `${ic('alert')} 최소 인원(${g.min_players || 9}명)까지 ${(g.min_players || 9) - by.yes.length}명 부족`}</div>
+        <div class="mine">${my === 'yes' ? `${ic('spark')} 나는 <b>참석</b> · 그라운드에서 봬요!` : my === 'no' ? '나는 <b>불참</b> · 변경하면 운영진에게 알림이 가요' : '나는 <b>미응답</b>'}</div>
+        ${group(by, 'yes', `${ic('check')} 참석 명단`)}
         <details class="names"><summary>불참 ${by.no.length} · 미응답 ${by.none.length} <u>명단</u></summary>
           ${group(by, 'no', '불참')}${group(by, 'none', '미응답')}
         </details>
@@ -550,7 +588,7 @@
     const cut = all.filter((x) => x.attended > 0).slice(0, 5);
     const minTop = cut.length ? cut[cut.length - 1].attended : 0;
     const top = all.filter((x) => x.attended > 0 && x.attended >= minTop).slice(0, 8);  // 공동 순위 포함
-    const medal = ['🥇', '🥈', '🥉', '4', '5'];
+    const medal = [1, 2, 3, 4, 5].map((n) => `<span class="rk rk${n}">${n}</span>`);
     const nextGoal = st.rate == null ? null : st.rate >= 90 ? null : st.rate >= 70 ? 90 : st.rate >= 50 ? 70 : 50;
     const need = nextGoal != null && st.total ? Math.max(1, Math.ceil(((nextGoal / 100) * (st.total + 4) - st.attended))) : null;
     const hist = (state.history || []).map((g) => {
@@ -559,7 +597,7 @@
       return `<details class="hist"><summary>
           <span class="hd">${d.getUTCMonth() + 1}/${d.getUTCDate()}(${W[d.getUTCDay()]})</span><span class="ht">${typeOf(g).e}</span>
           <span class="hp">${esc(g.place || '')}</span>
-          <span class="hn">✅${by.yes.length}</span>
+          <span class="hn">${ic('check')}${by.yes.length}</span>
           <span class="hm ${my || 'none'}">${my === 'yes' ? '참석' : my === 'no' ? '불참' : '미응답'}</span></summary>
         ${group(by, 'yes', '참석')}${group(by, 'no', '불참')}${group(by, 'none', '미응답')}
       </details>`;
@@ -574,34 +612,34 @@
           <div><b>${st.attended}/${st.total}</b><span>참석 일정</span></div>
           <div><b>${st.avg != null ? st.avg + '%' : '-'}</b><span>팀 평균</span></div>
           <div><b>${st.rank ? st.rank + '위' : '-'}</b><span>${st.n}명 중</span></div>
-          <div><b>🔥${st.streak}</b><span>연속 참석</span></div>
+          <div><b>${ic('flame')}${st.streak}</b><span>연속 참석</span></div>
         </div>
         <div class="mmsg">${gr.msg}${need ? ` · 앞으로 ${need}번 더 나오면 ${grade(nextGoal).e} ${grade(nextGoal).t}!` : ''}${st.best > st.streak ? ` · 최고 기록 ${st.best}연속` : ''}</div>
         ${st.rate != null && st.avg != null ? `<div class="cmp ${st.rate >= st.avg ? 'up' : 'down'}">${st.rate >= st.avg ? `팀 평균보다 ${st.rate - st.avg}%p 높아요 👍` : `팀 평균보다 ${st.avg - st.rate}%p 낮아요 — 다음 경기 참석으로 따라잡기!`}</div>` : ''}
       </section>
 
-      <section class="card"><h2>🏆 3개월 출석왕</h2>
+      <section class="card"><h2>${ic('trophy')} 3개월 출석왕</h2>
         ${top.length ? `<ol class="kings">${top.map((x) => { const rk = 1 + all.filter((y) => y.attended > x.attended).length; return `<li class="${x.id === state.me.id ? 'meRow' : ''}"><span class="k">${rk <= 3 ? medal[rk - 1] : rk}</span>
           <span class="kn">${x.back_no != null ? `<span class="bno">${x.back_no}</span>` : ''}${esc(x.name)}</span>
           <span class="kr">${x.attended}/${x.total} · ${Math.round((x.attended / x.total) * 100)}%</span></li>`; }).join('')}</ol>`
           : '<div class="meta" style="margin-top:8px">일정이 끝나면 출석왕이 공개돼요</div>'}
         <div class="badges">
-          <span>👑 개근왕 90%↑</span><span>🔥 주전급 70%↑</span><span>⚾ 레귤러 50%↑</span><span>🌱 분발 필요</span>
+          <span>${ic('crown')} 개근왕 90%↑</span><span>${ic('flame')} 주전급 70%↑</span><span>${ic('ball')} 레귤러 50%↑</span><span>${ic('sprout')} 분발 필요</span>
         </div>
       </section>
 
-      <section class="card"><h2>📋 지난 일정 결과</h2>
+      <section class="card"><h2>${ic('list')} 지난 일정 결과</h2>
         ${hist || '<div class="meta" style="margin-top:8px">최근 3개월 동안 끝난 일정이 없어요</div>'}
       </section>`;
   }
 
   // ----- 캘린더 자동 연동 (한 번 구독하면 새 경기가 자동으로 들어감) -----
   function calButtons() {
-    const ios = `<a class="btn ${isIOS || !isAndroid ? '' : 'ghost'} cal" data-cal="ios" href="${calWebcal}">🍎 아이폰 캘린더</a>`;
-    const g = `<a class="btn ${isAndroid ? '' : 'ghost'} cal" data-cal="google" href="${calGoogle}" target="_blank" rel="noopener">📅 구글 캘린더</a>`;
+    const ios = `<a class="btn ${isIOS || !isAndroid ? '' : 'ghost'} cal" data-cal="ios" href="${calWebcal}">${ic('cal')} 아이폰 캘린더</a>`;
+    const g = `<a class="btn ${isAndroid ? '' : 'ghost'} cal" data-cal="google" href="${calGoogle}" target="_blank" rel="noopener">${ic('cal')} 구글 캘린더</a>`;
     return `<div class="calbtns">${isAndroid ? g + ios : ios + g}
-      <button class="btn ghost cal" data-naver>🟢 네이버 캘린더</button>
-      <button class="btn ghost cal" data-copy="${calHttps}">🔗 주소 복사 (기타 캘린더)</button></div>
+      <button class="btn ghost cal" data-naver>${ic('cal')} 네이버 캘린더</button>
+      <button class="btn ghost cal" data-copy="${calHttps}">${ic('link')} 주소 복사 (기타 캘린더)</button></div>
       <div class="naverbox hidden">
         <b>네이버 캘린더 연결 (처음 한 번, PC에서)</b>
         <ol><li>아래 <b>주소 복사</b>를 누르세요</li>
@@ -620,7 +658,7 @@
     try { localStorage.setItem('bamb_theme', b.dataset.theme); } catch (_) {}
     location.reload();
   });
-  if ((localStorage.getItem('bamb_theme') || '2') === '1') { const l = document.getElementById('brandLogo'); if (l) l.src = 'icons/icon-192.png'; }
+  if ((localStorage.getItem('bamb_theme') || '2') === '1') { const l = document.getElementById('brandLogo'); if (l) l.src = 'icons/classic/icon-192.png'; }
   function bindCal() {
     $$('[data-cal]').forEach((a) => a.addEventListener('click', () => { calState.set('done'); setTimeout(() => render(), 800); }));
     $$('.calbtns [data-copy], .naverbox [data-copy]').forEach((b) => b.addEventListener('click', () => { copyText(b.dataset.copy, b); calState.set('done'); }));
@@ -629,7 +667,7 @@
   }
   function calPrompt() {
     if (calState.get()) return '';
-    return `<section class="card calp"><b>📅 경기·연습 일정, 내 캘린더에 자동으로 넣을까요?</b>
+    return `<section class="card calp"><b>${ic('cal')} 경기·연습 일정, 내 캘린더에 자동으로 넣을까요?</b>
       <div class="meta">처음 한 번만 연결하면 끝이에요.</div>${calButtons()}
       <button class="linkbtn" id="calLater">다음에 할게요 (내 정보 탭에서 언제든 가능)</button></section>`;
   }
@@ -638,19 +676,19 @@
   function renderMe() {
     const perm = pushOK ? Notification.permission : 'unsupported';
     const pushTxt = !pushOK ? (isIOS && !standalone ? '홈 화면 앱에서 켤 수 있어요' : '이 브라우저는 미지원')
-      : perm === 'granted' ? (state.me.push ? '켜짐 ✅' : '연결 중…') : perm === 'denied' ? '차단됨 ❌' : '꺼짐';
+      : perm === 'granted' ? (state.me.push ? '켜짐' : '연결 중…') : perm === 'denied' ? '차단됨' : '꺼짐';
     $('#view').innerHTML = `
       <section class="card"><h2>${esc(state.me.name)}님</h2>
         <div class="meta">다른 폰이나 재설치 후에는 아래 개인코드로 로그인하세요.</div>
         <div class="code" style="margin-top:12px">${esc(state.me.token)}</div>
       </section>
-      <section class="card"><h2>📅 캘린더 자동 연동 ${calState.get() === 'done' ? '<span class="tag ok">연결함</span>' : ''}</h2>${calButtons()}</section>
-      <section class="card"><h2>🎨 화면 색상</h2>
+      <section class="card"><h2>${ic('cal')} 캘린더 자동 연동 ${calState.get() === 'done' ? '<span class="tag ok">연결함</span>' : ''}</h2>${calButtons()}</section>
+      <section class="card"><h2>${ic('palette')} 화면 색상</h2>
         <div class="themes">${[['1', '클래식', '#111111', '#E8B41C'], ['2', '2027 우주', '#13203a', '#85ced1'], ['3', '2027 서프', '#fffdf8', '#3d7895']].map(([k, n, bg, ac]) =>
           `<button class="th ${(localStorage.getItem('bamb_theme') || '2') === k ? 'on' : ''}" data-theme="${k}"><i style="background:${bg};border-color:${ac}"><b style="background:${ac}"></b></i>${k}. ${n}</button>`).join('')}</div>
         <div class="meta" style="margin-top:8px">이 폰에서만 바뀌어요.</div></section>
-      <section class="card"><h2>📲 앱 설치 방법</h2>${installGuide(false)}</section>
-      <section class="card"><h2>🔔 앱 알림</h2>
+      <section class="card"><h2>${ic('phone')} 앱 설치 방법</h2>${installGuide(false)}</section>
+      <section class="card"><h2>${ic('bell')} 앱 알림</h2>
         <div class="meta">상태: ${pushTxt}</div>
         <div class="form"><div class="actions">
           ${pushOK && perm !== 'granted' && perm !== 'denied' ? '<button class="btn" id="meOn">알림 켜기</button>' : ''}
@@ -705,12 +743,12 @@
     const nm = (x) => `${x.back_no != null ? `<span class="bno">${x.back_no}</span>` : ''}${esc(x.name)}`;
     if (!N) { $('#yrBody').innerHTML = `<div class="meta" style="margin-top:10px">${yearSel}년에 끝난 일정이 아직 없어요. 일정이 끝날 때마다 자동으로 누적돼요.</div>`; return; }
     $('#yrBody').innerHTML = `
-      <div class="podium">${award.map((x) => `<div class="pd r${x.rank}"><div class="pm">${medal[x.rank]}</div><div class="pn">${nm(x)}</div>
+      <div class="podium">${award.map((x) => `<div class="pd r${x.rank}"><div class="pm"><span class="rk rk${x.rank}">${x.rank}</span></div><div class="pn">${nm(x)}</div>
         <div class="ps">${x.rank}위${tie(x)} · ${x.attended}/${N}회 · ${x.rate}%</div></div>`).join('') || '<div class="meta">아직 수상 후보가 없어요</div>'}</div>
       <div class="meta" style="margin:8px 0 4px">순위 기준: ① 참석 횟수 ② 같으면 투표 응답 수 · 그래도 같으면 공동 수상</div>
       <div class="actions" style="display:flex;gap:8px;margin:10px 0"><button class="btn small" id="yrShare">시상 명단 공유</button><button class="btn small ghost" id="yrCsv">전체 엑셀(CSV) 저장</button></div>
       <div class="ytable"><div class="yh"><span>순위</span><span>이름</span><span>참석</span><span>불참</span><span>미응답</span><span>출석률</span></div>
-      ${rows.map((x) => `<div class="yr2 ${x.rank <= 3 && x.attended > 0 ? 'win' : ''}"><span>${x.rank <= 3 && x.attended > 0 ? medal[x.rank] : x.rank}</span><span>${nm(x)}</span>
+      ${rows.map((x) => `<div class="yr2 ${x.rank <= 3 && x.attended > 0 ? 'win' : ''}"><span>${x.rank <= 3 && x.attended > 0 ? `<span class="rk rk${x.rank}">${x.rank}</span>` : x.rank}</span><span>${nm(x)}</span>
         <span>${x.attended}</span><span>${x.absent}</span><span>${x.none}</span><span>${x.rate}%</span></div>`).join('')}</div>`;
     $('#yrShare').onclick = () => shareText(
 `🏅 ${state.team} ${yearSel}년 출석 시상
@@ -740,10 +778,10 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
     const eg = editGameId ? state.games.find((g) => g.id === editGameId) : null;
     if (!eg) editGameId = null;
     $('#view').innerHTML = `
-      <section class="card form ${eg ? 'editing' : ''}" id="gForm"><h2>${eg ? `✏️ 투표 수정 · ${esc(gameLabel(eg))}` : '➕ 참석 투표 올리기'}</h2>
+      <section class="card form ${eg ? 'editing' : ''}" id="gForm"><h2>${eg ? `${ic('edit')} 투표 수정 · ${esc(gameLabel(eg))}` : `${ic('plus')} 참석 투표 올리기`}</h2>
         <label>종류</label>
-        <div class="seg seg4" id="gType">${GTYPES.map(([t, e]) => `<button type="button" data-t="${t}" class="${(eg ? typeOf(eg).t : '친선경기') === t ? 'on' : ''}">${e} ${t}</button>`).join('')}
-          <input id="gTypeEtc" placeholder="✏️ 기타 직접입력" value="${eg && !GTYPES.some(([t]) => t === typeOf(eg).t) ? esc(typeOf(eg).t) : ''}"></div>
+        <div class="seg seg4" id="gType">${GTYPES.map(([t, e]) => `<button type="button" data-t="${t}" class="${(eg ? typeOf(eg).t : '친선경기') === t ? 'on' : ''}">${ic(e)} ${t}</button>`).join('')}
+          <input id="gTypeEtc" placeholder="기타 직접입력" value="${eg && !GTYPES.some(([t]) => t === typeOf(eg).t) ? esc(typeOf(eg).t) : ''}"></div>
         <div class="two"><div><label>날짜</label><input type="date" id="gDate" value="${eg ? eg.game_date : sat}"></div>
           <div><label>시간</label><input type="time" id="gTime" value="${eg ? (eg.start_time || '') : '08:00'}"></div></div>
         <label>장소</label><input id="gPlace" placeholder="예: 기장 드림볼파크" value="${eg ? esc(eg.place || '') : ''}">
@@ -753,31 +791,31 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
         <div class="meta" style="margin-top:8px">${eg ? '날짜·시간·장소·마감·공지를 바꾸면 팀원 전체에게 변경 알림이 가요. 투표 기록은 그대로 유지돼요.' : '올리면 팀원 전체에게 앱 알림이 가고, 미투표자에게는 마감 24시간·3시간 전에 알림이 다시 가요.'}</div>
       </section>
 
-      <section class="card"><h2>📅 예정 일정</h2>
+      <section class="card"><h2>${ic('cal')} 예정 일정</h2>
         ${state.games.length ? state.games.map((g) => `<div class="mlist"><div class="m"><div class="l"><b>${typeOf(g).e} ${esc(gameLabel(g))} ${esc(typeOf(g).t)}</b>
-          <small>${g.place ? esc(g.place) + ' · ' : ''}${g.note ? '📢 공지 있음 · ' : ''}마감 ${fmtDT(g.deadline)} · 응답 ${g.votes.length}/${state.members.length}</small></div>
+          <small>${g.place ? esc(g.place) + ' · ' : ''}${g.note ? '공지 있음 · ' : ''}마감 ${fmtDT(g.deadline)} · 응답 ${g.votes.length}/${state.members.length}</small></div>
           <div class="r"><button class="btn small ghost" data-edit="${g.id}">수정</button><button class="btn small danger" data-del="${g.id}">삭제</button></div></div></div>`).join('') : '<div class="meta">없음</div>'}
       </section>
 
-      <section class="card" id="yearSec"><h2>🏅 연간 출석 · 총회 시상</h2>
+      <section class="card" id="yearSec"><h2>${ic('medal')} 연간 출석 · 총회 시상</h2>
         <div class="yr"><select id="yrSel" class="btn small ghost"></select><span class="meta" id="yrInfo"></span></div>
         <div id="yrBody"><div class="meta" style="margin-top:10px">불러오는 중…</div></div>
       </section>
 
-      <section class="card"><h2>📣 단톡방 링크</h2>
+      <section class="card"><h2>${ic('mega')} 단톡방 링크</h2>
         <div class="meta" style="margin-top:6px">링크를 열면 이름 목록이 나오고, 본인 이름만 누르면 가입돼요.</div>
-        <div class="linkbox"><b>👥 팀원방</b>
+        <div class="linkbox"><b>${ic('users')} 팀원방</b>
           <div class="cp"><span>가입코드 <b class="cd">${esc(s.join_code)}</b></span><button class="btn small ghost" data-copy="${esc(s.join_code)}">코드 복사</button></div>
           <div class="cp"><small>${esc(appUrl)}?j=${esc(s.join_code)}</small><button class="btn small ghost" data-copy="${esc(appUrl)}?j=${esc(s.join_code)}">링크 복사</button></div>
           <button class="btn small" id="shareJoin">팀원방 안내문 공유</button></div>
-        <div class="linkbox"><b>🛠 운영진방</b>
+        <div class="linkbox"><b>${ic('sliders')} 운영진방</b>
           <div class="cp"><span>가입코드 <b class="cd">${esc(s.staff_code)}</b></span><button class="btn small ghost" data-copy="${esc(s.staff_code)}">코드 복사</button></div>
           <div class="cp"><small>${esc(appUrl)}?j=${esc(s.staff_code)}</small><button class="btn small ghost" data-copy="${esc(appUrl)}?j=${esc(s.staff_code)}">링크 복사</button></div>
           <div class="meta">운영진으로 지정된 사람 이름만 나와요</div>
           <button class="btn small ghost" id="shareStaff">운영진방 안내문 공유</button></div>
       </section>
 
-      <section class="card form"><h2>👥 회원 (${ms.length}명 · 알림 켬 ${ms.length - noPush.length}명)</h2>
+      <section class="card form"><h2>${ic('users')} 회원 (${ms.length}명 · 알림 켬 ${ms.length - noPush.length}명)</h2>
         ${noPush.length ? `<div class="notice warn" style="margin-top:10px"><b>알림 안 켠 회원 ${noPush.length}명</b>${noPush.map((m) => esc(m.name)).join(', ')}
           <div class="row"><button class="btn small" id="copyNoPush">독려 메시지 복사</button></div></div>` : ''}
         <label>회원 추가 (줄바꿈으로 여러 명)</label>
@@ -797,7 +835,7 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
             </select></div></div>`).join('')}</div>
       </section>
 
-      <section class="card form"><h2>⚙️ 설정</h2>
+      <section class="card form"><h2>${ic('gear')} 설정</h2>
         <label>팀 이름</label><input id="sTeam" value="${esc(s.team_name)}">
         <label>팀 가입코드</label><input id="sJoin" value="${esc(s.join_code)}" autocapitalize="characters">
         <label>미투표자 알림 시점 (마감 몇 시간 전, 쉼표로)</label><input id="sHours" value="${esc(s.remind_hours.join(','))}">

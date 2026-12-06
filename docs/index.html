@@ -15,28 +15,28 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=23">
-  <link rel="stylesheet" href="theme-2027.css?v=23" id="themeCss">
+  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="theme-2027.css?v=24" id="themeCss">
   <script>(function(){try{var t=localStorage.getItem('bamb_theme')||'2',l=document.getElementById('themeCss');
-    if(t==='1'){l.remove();}else if(t==='3'){l.href='theme-3.css?v=23';}
+    if(t==='1'){l.remove();}else if(t==='3'){l.href='theme-3.css?v=24';}
     document.documentElement.setAttribute('data-theme',t);
     var c={'1':'#111111','2':'#0b1424','3':'#f3eee3'}[t];document.querySelector('meta[name=theme-color]').setAttribute('content',c);}catch(e){}})();</script>
 </head>
 <body>
   <header class="top">
-    <div class="brand"><img id="brandLogo" src="icons/logo-2027.png" alt=""><div class="wm">BAMB<small>BASEBALL CLUB</small></div><span id="teamName" hidden>뱀브야구단</span></div>
-    <div class="topR"><div id="who" class="who"></div><button id="reloadBtn" class="reload" title="새로고침" aria-label="새로고침">↻</button></div>
+    <div class="brand"><img id="brandLogo" src="icons/logo-2027.png?v=24" alt=""><div class="wm">BAMB<small>BASEBALL CLUB</small></div><span id="teamName" hidden>뱀브야구단</span></div>
+    <div class="topR"><div id="who" class="who"></div><button id="reloadBtn" class="reload" title="새로고침" aria-label="새로고침"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg></button></div>
   </header>
   <div id="banner"></div>
   <main id="view"><div class="loading">불러오는 중…</div></main>
   <nav id="tabs" class="tabs hidden">
-    <button data-tab="vote" class="on">⚾<span>투표</span></button>
-    <button data-tab="rec">🏆<span>기록</span></button>
-    <button data-tab="me">👤<span>내 정보</span></button>
-    <button data-tab="admin" class="admin-only hidden">🛠<span>관리</span></button>
+    <button data-tab="vote" class="on"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9"/><path d="M6.6 5.4c1.9 1.9 2.8 4 2.8 6.6s-.9 4.7-2.8 6.6M17.4 5.4c-1.9 1.9-2.8 4-2.8 6.6s.9 4.7 2.8 6.6"/></svg><span>투표</span></button>
+    <button data-tab="rec"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4.5v1.5A3.5 3.5 0 0 0 8 11M17 6h2.5v1.5A3.5 3.5 0 0 1 16 11M12 14v4M8.5 21h7M9.5 18h5"/></svg><span>기록</span></button>
+    <button data-tab="me"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="12" cy="8" r="4"/><path class="f" d="M4.5 21c0-4.1 3.4-7 7.5-7s7.5 2.9 7.5 7z"/><circle cx="12" cy="8" r="4"/><path d="M4.5 21c0-4.1 3.4-7 7.5-7s7.5 2.9 7.5 7"/></svg><span>내 정보</span></button>
+    <button data-tab="admin" class="admin-only hidden"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle class="f" cx="15" cy="6" r="2.6"/><circle class="f" cx="9" cy="12" r="2.6"/><circle class="f" cx="17" cy="18" r="2.6"/><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg><span>관리</span></button>
   </nav>
   <div id="toast" class="toast"></div>
   <script src="config.js"></script>
-  <script src="app.js?v=23"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>

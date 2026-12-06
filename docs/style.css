@@ -295,3 +295,40 @@ details.hist summary::-webkit-details-marker { display: none; }
 .themes .th.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .themes .th i { display: block; width: 44px; height: 30px; border-radius: 8px; border: 2px solid; position: relative; }
 .themes .th i b { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 5px; border-radius: 3px; }
+
+/* ===== 일러스트 아이콘 (선 + 반투명 면, 테마 색을 따라감) ===== */
+.ic { width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.ic .f { fill: var(--accent); stroke: none; opacity: .32; }
+.ic .f.sunf { fill: #f6c445; opacity: .75; }
+h2 .ic, .card > b .ic, .notice b .ic { color: var(--accent); margin-right: 2px; }
+.gplace .ic { color: var(--accent); }
+.gplace .ic .f { opacity: .45; }
+.gnote .ic { color: var(--accent); vertical-align: -0.22em; }
+.gwx .ic { width: 1.3em; height: 1.3em; vertical-align: -0.32em; color: var(--text); }
+.gwx .ic .f { opacity: .28; }
+.gtype .ic { width: 1.05em; height: 1.05em; }
+.gtype.tg .ic .f, .gtype.tp .ic .f, .seg button.on .ic .f, .btn .ic .f { fill: currentColor; opacity: .22; }
+.seg button .ic { width: 1.2em; height: 1.2em; }
+.linkbtn .ic { vertical-align: -0.22em; }
+.rmsg .ic, .rbadge .ic { vertical-align: -0.22em; }
+.calbtns .btn .ic { margin-right: 2px; }
+
+/* 하단 탭 */
+.tabs button .ic { width: 26px; height: 26px; display: block; margin: 0 auto 2px; stroke-width: 1.8; }
+.tabs button .ic .f { opacity: .0; transition: opacity .2s; }
+.tabs button.on .ic .f { opacity: .35; }
+.tabs button.on .ic { stroke-width: 2.1; }
+
+/* 새로고침 */
+.reload .ic { width: 19px; height: 19px; stroke-width: 2.2; }
+.reload.spin .ic { animation: spin .8s linear infinite; }
+.reload.spin { animation: none; }
+
+/* 순위 배지 (1·2·3) */
+.rk { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 800;
+  background: var(--card2); color: var(--sub); border: 1px solid var(--line); }
+.rk1 { background: #f6c445; color: #3b2a00; border-color: #f6c445; }
+.rk2 { background: #cfd6de; color: #2c333b; border-color: #cfd6de; }
+.rk3 { background: #e0a47a; color: #3d1f08; border-color: #e0a47a; }
+.pd .pm .rk { width: 34px; height: 34px; font-size: 16px; }
