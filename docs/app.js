@@ -177,6 +177,8 @@
     try {
       state = await api('app_state', { p_token: token });
       skew = new Date(state.now).getTime() - Date.now();
+      // 화면 색상 변경은 감독(이영민) 폰에서만 — 다른 사람은 항상 팀 기본(2번)
+      if (!canTheme() && localStorage.getItem('bamb_theme')) { localStorage.removeItem('bamb_theme'); location.reload(); return; }
       if (state.me.is_admin && tab === 'admin') adminMembers = await api('admin_members', { p_token: token });
       render();
       if (first) syncPush();
@@ -659,6 +661,7 @@
     location.reload();
   });
   if ((localStorage.getItem('bamb_theme') || '2') === '1') { const l = document.getElementById('brandLogo'); if (l) l.src = 'icons/classic/icon-192.png'; }
+  const canTheme = () => !!(state && state.me && state.me.name === '이영민');
   function bindCal() {
     $$('[data-cal]').forEach((a) => a.addEventListener('click', () => { calState.set('done'); setTimeout(() => render(), 800); }));
     $$('.calbtns [data-copy], .naverbox [data-copy]').forEach((b) => b.addEventListener('click', () => { copyText(b.dataset.copy, b); calState.set('done'); }));
@@ -683,10 +686,10 @@
         <div class="code" style="margin-top:12px">${esc(state.me.token)}</div>
       </section>
       <section class="card"><h2>${ic('cal')} 캘린더 자동 연동 ${calState.get() === 'done' ? '<span class="tag ok">연결함</span>' : ''}</h2>${calButtons()}</section>
-      <section class="card"><h2>${ic('palette')} 화면 색상</h2>
+      ${canTheme() ? `<section class="card"><h2>${ic('palette')} 화면 색상</h2>
         <div class="themes">${[['1', '클래식', '#111111', '#E8B41C'], ['2', '2027 우주', '#13203a', '#85ced1'], ['3', '2027 서프', '#fffdf8', '#3d7895']].map(([k, n, bg, ac]) =>
           `<button class="th ${(localStorage.getItem('bamb_theme') || '2') === k ? 'on' : ''}" data-theme="${k}"><i style="background:${bg};border-color:${ac}"><b style="background:${ac}"></b></i>${k}. ${n}</button>`).join('')}</div>
-        <div class="meta" style="margin-top:8px">이 폰에서만 바뀌어요.</div></section>
+        <div class="meta" style="margin-top:8px">감독님 폰에서만 보이는 메뉴예요. 다른 팀원은 항상 2번으로 보여요.</div></section>` : ''}
       <section class="card"><h2>${ic('phone')} 앱 설치 방법</h2>${installGuide(false)}</section>
       <section class="card"><h2>${ic('bell')} 앱 알림</h2>
         <div class="meta">상태: ${pushTxt}</div>
