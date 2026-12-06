@@ -386,12 +386,69 @@
       $('#view').innerHTML = motiveStrip() + `<div class="empty">예정된 일정이 없어요<br><small>${state.me.is_admin ? '관리 탭에서 투표를 올려 주세요' : '운영진이 투표를 올리면 알려드릴게요'}</small></div>`;
     } else {
       $('#view').innerHTML = motiveStrip() + calPrompt() + games.map(gameCard).join('');
+      loadWeather(games);
     }
     $('#goRec')?.addEventListener('click', () => { tab = 'rec'; render(); window.scrollTo(0, 0); });
     bindCal();
     $$('.choice').forEach((b) => b.addEventListener('click', () => vote(Number(b.dataset.g), b.dataset.s)));
     $$('.proxy button').forEach((b) => b.addEventListener('click', () => proxyVote(Number(b.dataset.g), Number(b.dataset.m), b.dataset.s || null)));
     $$('[data-goedit]').forEach((b) => b.addEventListener('click', () => { editGameId = Number(b.dataset.goedit); tab = 'admin'; render(); window.scrollTo(0, 0); }));
+  }
+
+  // ---------- 구장 날씨 (Open-Meteo, 키 없이 무료 · 16일 예보) ----------
+  // 부산·양산·거제 야구장 → 가까운 지점 좌표 (날씨 예보 격자 기준이라 동네 단위면 충분)
+  const SPOTS = [
+    // 부산 동부
+    [/드림볼|일광|기장/, 35.268, 129.226], [/정관/, 35.322, 129.180], [/철마/, 35.270, 129.150],
+    [/해운대|센텀|반여|APEC|수영만|송정/, 35.170, 129.160], [/수영|광안|민락|망미/, 35.155, 129.115],
+    [/대연|용호|부경대|경성대|남구|이기대/, 35.130, 129.100], [/영도|해양대/, 35.085, 129.068],
+    // 부산 중·북부
+    [/사직|동래|연제|아시아드|온천/, 35.194, 129.061], [/금정|구서|부곡|부산대|청룡|노포|회동/, 35.243, 129.092],
+    [/개금|가야|동의대|부산진|서면|초읍|어린이대공원/, 35.160, 129.040], [/구덕|대신|동아대|송도/, 35.110, 129.018],
+    // 부산 서부 낙동강변
+    [/화명|금곡|구포|북구|덕천|만덕/, 35.233, 128.995], [/삼락|사상|감전|엄궁/, 35.170, 128.975],
+    [/맥도|공항로/, 35.163, 128.958], [/대저|강서체육|강서구청/, 35.205, 128.970],
+    [/을숙도|하단|사하|다대|신평|장림|감천/, 35.095, 128.955], [/명지|신호|에코델타|녹산|가덕|강서/, 35.095, 128.905],
+    // 양산
+    [/웅상|덕계|서창|소주|평산/, 35.400, 129.170], [/물금|황산|증산|범어/, 35.310, 128.990],
+    [/동면|사송|석산|가산|양산종합|양산시/, 35.330, 129.050], [/양산/, 35.335, 129.035],
+    // 거제
+    [/하청/, 34.962, 128.655], [/옥포|아주|대우조선|한화오션/, 34.890, 128.690], [/장승포|능포|두모/, 34.870, 128.725],
+    [/고현|연초|상문|수양|거제종합|거제시/, 34.885, 128.622], [/사등|둔덕|거제면|동부|남부|일운|지세포/, 34.840, 128.600],
+    [/거제/, 34.885, 128.622],
+    // 근교
+    [/김해/, 35.230, 128.880], [/창원|마산|진해/, 35.230, 128.680], [/울산/, 35.540, 129.310],
+  ];
+  const spotOf = (place) => { const p = place || ''; const f = SPOTS.find(([re]) => re.test(p)); return f ? [f[1], f[2]] : [35.180, 129.075]; };
+  const WMO = (c) => c === 0 ? ['☀️', '맑음'] : c <= 2 ? ['🌤', '구름 조금'] : c === 3 ? ['☁️', '흐림'] : c <= 48 ? ['🌫', '안개']
+    : c <= 57 ? ['🌦', '이슬비'] : c <= 67 ? ['🌧', '비'] : c <= 77 ? ['🌨', '눈'] : c <= 82 ? ['🌧', '소나기'] : c <= 86 ? ['🌨', '눈'] : ['⛈', '뇌우'];
+  const wxCache = {};
+  async function wxFor(lat, lon) {
+    const k = lat + ',' + lon;
+    if (wxCache[k] && Date.now() - wxCache[k].t < 30 * 60e3) return wxCache[k].p;
+    const p = fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&wind_speed_unit=ms&timezone=Asia%2FSeoul&forecast_days=16`)
+      .then((r) => r.ok ? r.json() : null).catch(() => null);
+    wxCache[k] = { t: Date.now(), p };
+    return p;
+  }
+  async function loadWeather(games) {
+    for (const g of games) {
+      const el = document.querySelector(`[data-wx="${g.id}"]`);
+      if (!el) continue;
+      const startMs = new Date(`${g.game_date}T${g.start_time || '12:00'}:00+09:00`).getTime();
+      const days = (startMs - now()) / 864e5;
+      if (days < -0.2) continue;
+      if (days > 15) { el.innerHTML = '<span class="wxmuted">🌤 날씨는 경기 2주 전부터 보여요</span>'; continue; }
+      const [lat, lon] = spotOf(g.place);
+      const d = await wxFor(lat, lon);
+      if (!d || !d.hourly) continue;
+      const key = `${g.game_date}T${(g.start_time || '12:00').slice(0, 2)}:00`;
+      const i = d.hourly.time.indexOf(key);
+      if (i < 0) continue;
+      const [ic, tx] = WMO(d.hourly.weather_code[i]);
+      const t = Math.round(d.hourly.temperature_2m[i]), pp = d.hourly.precipitation_probability[i], w = d.hourly.wind_speed_10m[i];
+      el.innerHTML = `${ic} ${tx} · <b>${t}°C</b>${pp != null ? ` · 비 ${pp}%` : ''}${w != null && w >= 7 ? ` · 바람 ${Math.round(w)}m/s` : ''}<span class="wxmuted"> · ${g.start_time || '낮 12시'} 예보</span>`;
+    }
   }
 
   function splitVotes(g) {
@@ -428,7 +485,9 @@
       <span class="gtype ${typeOf(g).c}">${typeOf(g).e} ${esc(typeOf(g).t)}</span>
       <div class="gdate">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 <span>(${W[d.getUTCDay()]})</span></div>
       ${g.start_time ? `<div class="gtime">${esc(g.start_time)}</div>` : ''}
-      ${g.place ? `<div class="gplace">📍 ${esc(g.place)}</div>` : ''}`;
+      ${g.place ? `<div class="gplace">📍 ${esc(g.place)}</div>` : ''}
+      <div class="gwx" data-wx="${g.id}"></div>
+      ${g.note ? `<div class="gnote">📢 ${esc(g.note).replace(/\n/g, '<br>')}</div>` : ''}`;
     if (closed) {
       // 투표 마감 → 결과 화면
       const ok = by.yes.length >= (g.min_players || 9);
@@ -663,13 +722,14 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
           <div><label>시간</label><input type="time" id="gTime" value="${eg ? (eg.start_time || '') : '08:00'}"></div></div>
         <label>장소</label><input id="gPlace" placeholder="예: 기장 드림볼파크" value="${eg ? esc(eg.place || '') : ''}">
         <label>투표 마감</label><input type="datetime-local" id="gDl" value="${eg ? localDT(eg.deadline) : deadlineFor(sat)}">
+        <label>공지 <span class="meta">(선택)</span></label><textarea id="gNote" rows="3" placeholder="예: 8시 30분까지 집합, 검정 유니폼">${eg ? esc(eg.note || '') : ''}</textarea>
         <div class="actions"><button class="btn" id="gSave">${eg ? '수정 저장' : '투표 올리기'}</button>${eg ? '<button class="btn ghost" id="gCancel">취소</button>' : ''}</div>
-        <div class="meta" style="margin-top:8px">${eg ? '날짜·시간·장소·마감을 바꾸면 팀원 전체에게 변경 알림이 가요. 투표 기록은 그대로 유지돼요.' : '올리면 팀원 전체에게 앱 알림이 가고, 미투표자에게는 마감 24시간·3시간 전에 알림이 다시 가요.'}</div>
+        <div class="meta" style="margin-top:8px">${eg ? '날짜·시간·장소·마감·공지를 바꾸면 팀원 전체에게 변경 알림이 가요. 투표 기록은 그대로 유지돼요.' : '올리면 팀원 전체에게 앱 알림이 가고, 미투표자에게는 마감 24시간·3시간 전에 알림이 다시 가요.'}</div>
       </section>
 
       <section class="card"><h2>📅 예정 일정</h2>
         ${state.games.length ? state.games.map((g) => `<div class="mlist"><div class="m"><div class="l"><b>${typeOf(g).e} ${esc(gameLabel(g))} ${esc(typeOf(g).t)}</b>
-          <small>${g.place ? esc(g.place) + ' · ' : ''}마감 ${fmtDT(g.deadline)} · 응답 ${g.votes.length}/${state.members.length}</small></div>
+          <small>${g.place ? esc(g.place) + ' · ' : ''}${g.note ? '📢 공지 있음 · ' : ''}마감 ${fmtDT(g.deadline)} · 응답 ${g.votes.length}/${state.members.length}</small></div>
           <div class="r"><button class="btn small ghost" data-edit="${g.id}">수정</button><button class="btn small danger" data-del="${g.id}">삭제</button></div></div></div>`).join('') : '<div class="meta">없음</div>'}
       </section>
 
@@ -733,7 +793,7 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
       try {
         await api('admin_save_game', {
           p_token: token, p_id: eg ? eg.id : null, p_date: date, p_time: $('#gTime').value, p_title: ($('#gTypeEtc').value.trim() || ($('#gType .on')?.dataset.t) || '경기'),
-          p_place: $('#gPlace').value, p_deadline: dl + ':00+09:00', p_min: eg ? eg.min_players : 9, p_repeat: 1,
+          p_place: $('#gPlace').value, p_deadline: dl + ':00+09:00', p_min: eg ? eg.min_players : 9, p_repeat: 1, p_note: $('#gNote').value,
         });
         toast(eg ? '수정했어요. 변경 내용이 팀원들에게 알림으로 가요' : '투표를 올렸어요. 팀원들에게 알림이 갑니다');
         editGameId = null; await refresh();

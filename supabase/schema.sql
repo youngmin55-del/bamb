@@ -6,6 +6,7 @@
 
 -- 이전 버전 함수 정리 (매개변수가 바뀐 함수)
 drop function if exists claim_notifications(timestamptz);
+drop function if exists admin_save_game(text, bigint, date, text, text, text, timestamptz, int, int);
 drop function if exists join_claim(text, bigint);
 drop function if exists admin_update_member(text, bigint, text, boolean, boolean, boolean);
 
@@ -66,6 +67,7 @@ create table if not exists games (
   min_players int not null default 9,
   created_at  timestamptz not null default now()
 );
+alter table games add column if not exists note text;   -- 일정별 공지
 
 create table if not exists votes (
   game_id    bigint not null references games(id) on delete cascade,
@@ -218,7 +220,7 @@ begin
                 from members where active),
     'games', (select coalesce(json_agg(x order by x.game_date, x.start_time nulls first), '[]') from (
                 select ga.id, ga.game_date, to_char(ga.start_time, 'HH24:MI') as start_time,
-                       ga.title, ga.place, ga.deadline, ga.min_players,
+                       ga.title, ga.place, ga.deadline, ga.min_players, ga.note,
                        (select coalesce(json_agg(json_build_object('member_id', v.member_id, 'status', v.status)), '[]')
                           from votes v join members mm on mm.id = v.member_id and mm.active
                          where v.game_id = ga.id) as votes
@@ -357,23 +359,23 @@ begin
 end $$;
 
 create or replace function admin_save_game(p_token text, p_id bigint, p_date date, p_time text,
-    p_title text, p_place text, p_deadline timestamptz, p_min int, p_repeat int default 1)
+    p_title text, p_place text, p_deadline timestamptz, p_min int, p_repeat int default 1, p_note text default null)
 returns json language plpgsql security definer set search_path = public as $$
 declare old games; nw games; chg text := '';
 begin
   perform _admin(p_token);
   if p_id is null then
     for i in 0 .. greatest(coalesce(p_repeat, 1), 1) - 1 loop
-      insert into games (game_date, start_time, title, place, deadline, min_players)
+      insert into games (game_date, start_time, title, place, deadline, min_players, note)
       values (p_date + i * 7, nullif(p_time, '')::time, coalesce(nullif(trim(p_title), ''), '정기 경기'),
-              nullif(trim(p_place), ''), p_deadline + make_interval(days => i * 7), coalesce(p_min, 9));
+              nullif(trim(p_place), ''), p_deadline + make_interval(days => i * 7), coalesce(p_min, 9), nullif(trim(p_note), ''));
     end loop;
   else
     select * into old from games where id = p_id;
     if not found then raise exception 'NO_GAME'; end if;
     update games set game_date = p_date, start_time = nullif(p_time, '')::time,
            title = coalesce(nullif(trim(p_title), ''), old.title), place = nullif(trim(p_place), ''),
-           deadline = p_deadline, min_players = coalesce(p_min, old.min_players, 9)
+           deadline = p_deadline, min_players = coalesce(p_min, old.min_players, 9), note = nullif(trim(p_note), '')
      where id = p_id returning * into nw;
     -- 바뀐 내용 정리 → 팀원 전체에게 변경 알림
     if old.game_date <> nw.game_date or old.start_time is distinct from nw.start_time then
@@ -385,13 +387,16 @@ begin
     if old.place is distinct from nw.place then
       chg := chg || E'\n장소: ' || coalesce(old.place, '-') || ' → ' || coalesce(nw.place, '-');
     end if;
+    if old.note is distinct from nw.note and nw.note is not null then
+      chg := chg || E'\n📢 공지: ' || nw.note;
+    end if;
     if old.deadline <> nw.deadline then
       chg := chg || E'\n투표 마감: ' || to_char(nw.deadline at time zone 'Asia/Seoul', 'FMMM/FMDD HH24:MI');
       -- 새 마감 기준으로 리마인드·결과 알림을 다시 보내도록 초기화
       delete from notify_log where game_id = p_id and kind <> 'open';
     end if;
     if chg <> '' then
-      insert into broadcasts (game_id, title, body) values (p_id, '📢 경기 정보 변경', _game_label(nw) || coalesce(' · ' || nw.place, '') || chg);
+      insert into broadcasts (game_id, title, body) values (p_id, '📢 일정 변경', _game_label(nw) || coalesce(' · ' || nw.place, '') || chg);
     end if;
   end if;
   return json_build_object('ok', true);
@@ -509,7 +514,7 @@ begin
 
         if newk = array['open'] then
           ttl := '⚾ ' || s.team_name || ' 참석 투표';
-          msg := lbl || E'\n참석 여부를 알려주세요 (마감 ' || dl || ')';
+          msg := lbl || E'\n참석 여부를 알려주세요 (마감 ' || dl || ')' || coalesce(E'\n📢 ' || g.note, '');
         else
           lft := g.deadline - p_now;
           left_s := case when lft >= interval '1 day'
@@ -628,7 +633,7 @@ grant execute on function join_list(text), join_claim(text, bigint, text), app_s
   cast_vote(text, bigint, text), save_push(text, text, text, text),
   admin_members(text), admin_add_members(text, text),
   admin_update_member(text, bigint, text, boolean, boolean, boolean, text),
-  admin_save_game(text, bigint, date, text, text, text, timestamptz, int, int),
+  admin_save_game(text, bigint, date, text, text, text, timestamptz, int, int, text),
   admin_delete_game(text, bigint), admin_set_vote(text, bigint, bigint, text),
   admin_save_settings(text, text, text, int[], int, int), admin_year_stats(text, int)
 to anon, authenticated;
