@@ -9,12 +9,45 @@ REFRESH-INTERVAL;VALUE=DURATION:PT3H
 X-PUBLISHED-TTL:PT3H
 BEGIN:VEVENT
 UID:bamb-game-3@bamb
-DTSTAMP:20261205T055450Z
-DTSTART:20261212T010000Z
-DTEND:20261212T040000Z
-SUMMARY:⚾ 뱀브야구단 경기
+DTSTAMP:20261206T154319Z
+DTSTART:20261212T020000Z
+DTEND:20261212T050000Z
+SUMMARY:⚾ 뱀브야구단 연합청백전
 LOCATION:맥도생태공원 야구장A
 DESCRIPTION:참석 투표 마감: 12/7 21:00\n투표하기: https://youngm
+ in55-del.github.io/bamb/
+URL:https://youngmin55-del.github.io/bamb/
+END:VEVENT
+BEGIN:VEVENT
+UID:bamb-game-6@bamb
+DTSTAMP:20261206T154319Z
+DTSTART:20261219T050000Z
+DTEND:20261219T080000Z
+SUMMARY:⚾ 뱀브야구단 경기
+LOCATION:경남고등학교 야구장
+DESCRIPTION:참석 투표 마감: 12/15 21:00\n투표하기: https://young
+ min55-del.github.io/bamb/
+URL:https://youngmin55-del.github.io/bamb/
+END:VEVENT
+BEGIN:VEVENT
+UID:bamb-game-7@bamb
+DTSTAMP:20261206T154319Z
+DTSTART:20261220T020000Z
+DTEND:20261220T050000Z
+SUMMARY:⚾ 뱀브야구단 BAMB청백전
+LOCATION:삼락생태공원 야구장D
+DESCRIPTION:참석 투표 마감: 12/16 21:00\n투표하기: https://young
+ min55-del.github.io/bamb/
+URL:https://youngmin55-del.github.io/bamb/
+END:VEVENT
+BEGIN:VEVENT
+UID:bamb-game-8@bamb
+DTSTAMP:20261206T154319Z
+DTSTART:20270127T090000Z
+DTEND:20270127T120000Z
+SUMMARY:⚾ 뱀브야구단 정기총회
+LOCATION:센텀 마마뷔페
+DESCRIPTION:참석 투표 마감: 12/8 21:00\n투표하기: https://youngm
  in55-del.github.io/bamb/
 URL:https://youngmin55-del.github.io/bamb/
 END:VEVENT
