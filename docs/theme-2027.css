@@ -5,10 +5,10 @@
    ============================================================ */
 :root {
   --bg: #071317; --card: #0e1f24; --card2: #13292f; --line: #1d3a41;
-  --text: #e9f6f4; --sub: #8aa7aa; --accent: #7ad7d0;
-  --yes: #7ad7d0; --late: #ff8a4c; --no: #ff6b5b; --maybe: #7f9497;
+  --text: #e9f6f4; --sub: #8aa7aa; --accent: #85ced1;
+  --yes: #85ced1; --late: #ff8a4c; --no: #ff6b5b; --maybe: #7f9497;
   --on-accent: #052427; --warm: #ff8a4c;
-  --acc-rgb: 122 215 208;
+  --acc-rgb: 133 206 209;
 }
 html, body { background: var(--bg); }
 header.top, .top { background: rgba(7,19,23,.92) !important; }
