@@ -1,6 +1,15 @@
 /* 뱀브야구단 출석 앱 */
 (() => {
   'use strict';
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest && e.target.closest('#reloadBtn'); if (!b) return;
+    b.classList.add('spin');
+    try {
+      const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update();
+      if (self.caches) for (const k of await caches.keys()) await caches.delete(k);
+    } catch (_) {}
+    location.reload();
+  });
   const C = self.APP_CONFIG || {};
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -649,7 +658,7 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
       <section class="card form ${eg ? 'editing' : ''}" id="gForm"><h2>${eg ? `✏️ 투표 수정 · ${esc(gameLabel(eg))}` : '➕ 참석 투표 올리기'}</h2>
         <label>종류</label>
         <div class="seg" id="gType">${['경기', '연습'].map((t) => `<button type="button" data-t="${t}" class="${(eg ? typeOf(eg).t : '경기') === t ? 'on' : ''}">${t === '경기' ? '⚾ 경기' : '🏃 연습'}</button>`).join('')}
-          <input id="gTypeEtc" placeholder="기타 (예: 청백전, 회식)" value="${eg && !['경기', '연습'].includes(typeOf(eg).t) ? esc(typeOf(eg).t) : ''}"></div>
+          <input id="gTypeEtc" placeholder="기타 직접입력" value="${eg && !['경기', '연습'].includes(typeOf(eg).t) ? esc(typeOf(eg).t) : ''}"></div>
         <div class="two"><div><label>날짜</label><input type="date" id="gDate" value="${eg ? eg.game_date : sat}"></div>
           <div><label>시간</label><input type="time" id="gTime" value="${eg ? (eg.start_time || '') : '08:00'}"></div></div>
         <label>장소</label><input id="gPlace" placeholder="예: 기장 드림볼파크" value="${eg ? esc(eg.place || '') : ''}">

@@ -91,7 +91,8 @@ details.names summary::-webkit-details-marker { display: none; }
 .form input, .form textarea, .form select { width: 100%; padding: 11px 12px; border-radius: 11px; border: 1px solid var(--line);
   background: var(--card2); outline: none; }
 .form textarea { min-height: 90px; resize: vertical; }
-.form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form .two { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+.form .two > div { min-width: 0; }
 .form .actions { margin-top: 14px; display: flex; gap: 8px; }
 
 .mlist .m { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -258,3 +259,17 @@ details.hist summary::-webkit-details-marker { display: none; }
 .seg button.on { background: var(--accent); color: #111; border-color: var(--accent); }
 .seg input { min-width: 0; }
 .hist .ht { width: 20px; }
+
+/* iOS 날짜·시간 입력칸 넘침 방지 */
+.form input { box-sizing: border-box; max-width: 100%; min-width: 0; }
+.form input[type=date], .form input[type=time], .form input[type=datetime-local] {
+  -webkit-appearance: none; appearance: none; display: block; width: 100%; min-height: 46px; text-align: left; }
+.form input::-webkit-date-and-time-value { text-align: left; }
+.seg { grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr); }
+.seg input { box-sizing: border-box; width: 100%; padding: 11px 10px; }
+/* 새로고침 버튼 */
+.topR { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.reload { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--card2);
+  color: var(--accent); font-size: 18px; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.reload.spin { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
