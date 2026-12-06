@@ -231,8 +231,9 @@ details.hist summary::-webkit-details-marker { display: none; }
 .choice.yes.on { box-shadow: 0 0 0 3px rgba(232,180,28,.25); }
 .gdate { font-family: 'Archivo Black', 'Pretendard', sans-serif; }
 .gdate, .gtime { letter-spacing: -0.5px; }
-.card.game { border-left: 4px solid var(--accent); }
-.card.game.result { border-left-color: #f2f2f3; }
+.card.game { border-left: 4px solid rgb(232 180 28 / var(--a, 1));
+  background: linear-gradient(90deg, rgb(232 180 28 / calc(var(--a, 1) * .09)), transparent 55%), var(--card); }
+.card.game.result { border-left-color: rgb(242 242 243 / var(--a, 1)); background: var(--card); }
 .rbadge { color: var(--accent); }
 .tabs button.on { color: var(--accent); }
 .dl.urgent { background: #2a2410; color: #ffd75a; }

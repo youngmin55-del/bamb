@@ -385,7 +385,7 @@
     if (!games.length) {
       $('#view').innerHTML = motiveStrip() + `<div class="empty">예정된 일정이 없어요<br><small>${state.me.is_admin ? '관리 탭에서 투표를 올려 주세요' : '운영진이 투표를 올리면 알려드릴게요'}</small></div>`;
     } else {
-      $('#view').innerHTML = motiveStrip() + calPrompt() + games.map(gameCard).join('');
+      $('#view').innerHTML = motiveStrip() + calPrompt() + games.map((g, i) => gameCard(g, i)).join('');
       loadWeather(games);
     }
     $('#goRec')?.addEventListener('click', () => { tab = 'rec'; render(); window.scrollTo(0, 0); });
@@ -465,7 +465,8 @@
   const chip = (m) => `<span class="chip${m.id === state.me.id ? ' me' : ''}">${m.back_no != null ? `<i>${m.back_no}</i>` : ''}${esc(m.name)}</span>`;
   const group = (by, k, label) => by[k].length ? `<div class="group"><div class="h">${label} ${by[k].length}명</div><div class="chips">${by[k].map(chip).join('')}</div></div>` : '';
 
-  function gameCard(g) {
+  function gameCard(g, i = 0) {
+    const fade = `style="--a:${[1, .62, .4, .27, .18][Math.min(i, 4)]}"`;
     const { vmap, by, my } = splitVotes(g);
     const dl = new Date(g.deadline).getTime() - now();
     const closed = dl <= 0;
@@ -491,7 +492,7 @@
     if (closed) {
       // 투표 마감 → 결과 화면
       const ok = by.yes.length >= (g.min_players || 9);
-      return `<section class="card game result">
+      return `<section class="card game result" ${fade}>
         <div class="rbadge">📋 투표 결과 · 마감됨</div>
         ${head}
         <div class="rnum"><div><b>${by.yes.length}</b><span>참석</span></div><div><b>${by.no.length}</b><span>불참</span></div><div><b>${by.none.length}</b><span>미응답</span></div></div>
@@ -508,7 +509,7 @@
         ${proxy}
       </section>`;
     }
-    return `<section class="card game">
+    return `<section class="card game" ${fade}>
       ${head}
       <div class="dl ${dl < 864e5 ? 'urgent' : ''}">투표 마감 ${fmtDT(g.deadline)} · ${leftStr(dl)}</div>
       <div class="choices two">
