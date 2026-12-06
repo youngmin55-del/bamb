@@ -369,6 +369,7 @@
     bindCal();
     $$('.choice').forEach((b) => b.addEventListener('click', () => vote(Number(b.dataset.g), b.dataset.s)));
     $$('.proxy button').forEach((b) => b.addEventListener('click', () => proxyVote(Number(b.dataset.g), Number(b.dataset.m), b.dataset.s || null)));
+    $$('[data-goedit]').forEach((b) => b.addEventListener('click', () => { editGameId = Number(b.dataset.goedit); tab = 'admin'; render(); window.scrollTo(0, 0); }));
   }
 
   function splitVotes(g) {
@@ -391,6 +392,7 @@
     const closed = dl <= 0;
     const d = new Date(g.game_date + 'T00:00:00Z');
     const proxy = state.me.is_admin ? `
+      <button class="linkbtn" data-goedit="${g.id}">✏️ 이 투표 수정</button>
       <details class="names"><summary>대리 입력 (카톡·전화로 답한 사람)</summary>
         <div class="proxy">${state.members.map((m) => {
           const v = vmap[m.id] === 'late' ? 'yes' : vmap[m.id];
@@ -564,6 +566,10 @@
     k.setUTCDate(k.getUTCDate() + add);
     return k.toISOString().slice(0, 10);
   }
+  let editGameId = null;
+  function localDT(iso) {  // 한국시간 datetime-local 값
+    return new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString().slice(0, 16);
+  }
   function deadlineFor(dateStr) {
     const d = new Date(dateStr + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 1);
     return d.toISOString().slice(0, 10) + 'T21:00';
@@ -623,20 +629,22 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
     const ms = adminMembers.filter((m) => m.active);
     const noPush = ms.filter((m) => !m.push);
     const sat = nextSat();
+    const eg = editGameId ? state.games.find((g) => g.id === editGameId) : null;
+    if (!eg) editGameId = null;
     $('#view').innerHTML = `
-      <section class="card form"><h2>➕ 참석 투표 올리기</h2>
-        <div class="two"><div><label>경기 날짜</label><input type="date" id="gDate" value="${sat}"></div>
-          <div><label>시간</label><input type="time" id="gTime" value="08:00"></div></div>
-        <label>장소</label><input id="gPlace" placeholder="예: 기장 드림볼파크">
-        <label>투표 마감</label><input type="datetime-local" id="gDl" value="${deadlineFor(sat)}">
-        <div class="actions"><button class="btn" id="gSave">투표 올리기</button></div>
-        <div class="meta" style="margin-top:8px">올리면 팀원 전체에게 앱 알림이 가고, 미투표자에게는 마감 24시간·3시간 전에 알림이 다시 가요.</div>
+      <section class="card form ${eg ? 'editing' : ''}" id="gForm"><h2>${eg ? `✏️ 투표 수정 · ${esc(gameLabel(eg))}` : '➕ 참석 투표 올리기'}</h2>
+        <div class="two"><div><label>경기 날짜</label><input type="date" id="gDate" value="${eg ? eg.game_date : sat}"></div>
+          <div><label>시간</label><input type="time" id="gTime" value="${eg ? (eg.start_time || '') : '08:00'}"></div></div>
+        <label>장소</label><input id="gPlace" placeholder="예: 기장 드림볼파크" value="${eg ? esc(eg.place || '') : ''}">
+        <label>투표 마감</label><input type="datetime-local" id="gDl" value="${eg ? localDT(eg.deadline) : deadlineFor(sat)}">
+        <div class="actions"><button class="btn" id="gSave">${eg ? '수정 저장' : '투표 올리기'}</button>${eg ? '<button class="btn ghost" id="gCancel">취소</button>' : ''}</div>
+        <div class="meta" style="margin-top:8px">${eg ? '날짜·시간·장소·마감을 바꾸면 팀원 전체에게 변경 알림이 가요. 투표 기록은 그대로 유지돼요.' : '올리면 팀원 전체에게 앱 알림이 가고, 미투표자에게는 마감 24시간·3시간 전에 알림이 다시 가요.'}</div>
       </section>
 
       <section class="card"><h2>📅 예정 경기</h2>
         ${state.games.length ? state.games.map((g) => `<div class="mlist"><div class="m"><div class="l"><b>${esc(gameLabel(g))}</b>
           <small>${g.place ? esc(g.place) + ' · ' : ''}마감 ${fmtDT(g.deadline)} · 응답 ${g.votes.length}/${state.members.length}</small></div>
-          <div class="r"><button class="btn small danger" data-del="${g.id}">삭제</button></div></div></div>`).join('') : '<div class="meta">없음</div>'}
+          <div class="r"><button class="btn small ghost" data-edit="${g.id}">수정</button><button class="btn small danger" data-del="${g.id}">삭제</button></div></div></div>`).join('') : '<div class="meta">없음</div>'}
       </section>
 
       <section class="card" id="yearSec"><h2>🏅 연간 출석 · 총회 시상</h2>
@@ -686,7 +694,9 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
         <div class="actions"><button class="btn" id="sSave">설정 저장</button></div>
       </section>`;
 
-    let dlEdited = false;
+    let dlEdited = !!eg;
+    $('#gCancel')?.addEventListener('click', () => { editGameId = null; renderAdmin(); });
+    $$('[data-edit]').forEach((b) => b.addEventListener('click', () => { editGameId = Number(b.dataset.edit); renderAdmin(); window.scrollTo(0, 0); }));
     $('#gDl').addEventListener('input', () => { dlEdited = true; });
     $('#gDate').addEventListener('change', () => { if (!dlEdited && $('#gDate').value) $('#gDl').value = deadlineFor($('#gDate').value); });
     $('#gSave').addEventListener('click', async () => {
@@ -694,10 +704,11 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
       if (!date || !dl) return toast('날짜와 마감을 입력하세요');
       try {
         await api('admin_save_game', {
-          p_token: token, p_id: null, p_date: date, p_time: $('#gTime').value, p_title: '',
-          p_place: $('#gPlace').value, p_deadline: dl + ':00+09:00', p_min: 9, p_repeat: 1,
+          p_token: token, p_id: eg ? eg.id : null, p_date: date, p_time: $('#gTime').value, p_title: '',
+          p_place: $('#gPlace').value, p_deadline: dl + ':00+09:00', p_min: eg ? eg.min_players : 9, p_repeat: 1,
         });
-        toast('투표를 올렸어요. 팀원들에게 알림이 갑니다'); await refresh();
+        toast(eg ? '수정했어요. 변경 내용이 팀원들에게 알림으로 가요' : '투표를 올렸어요. 팀원들에게 알림이 갑니다');
+        editGameId = null; await refresh();
       } catch (e) { toast(e.message); }
     });
     $$('[data-del]').forEach((b) => b.addEventListener('click', async () => {

@@ -244,3 +244,6 @@ details.hist summary::-webkit-details-marker { display: none; }
 .card.calp { border-color: #5a4a14; }
 .card.calp b { display: block; font-size: 16px; margin-bottom: 2px; }
 .linkbtn { background: none; border: 0; color: var(--sub); margin-top: 10px; padding: 4px 0; text-decoration: underline; cursor: pointer; font-size: 13px; }
+
+.card.form.editing { border-color: var(--accent); }
+.mlist .m .r .btn + .btn { margin-left: 4px; }

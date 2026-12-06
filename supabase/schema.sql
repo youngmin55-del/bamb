@@ -101,6 +101,15 @@ create table if not exists admin_alerts (
 );
 
 -- 앱(공개 키)에서는 테이블을 직접 못 읽게 막고, 아래 함수로만 접근
+create table if not exists broadcasts (
+  id         bigint generated always as identity primary key,
+  game_id    bigint references games(id) on delete cascade,
+  title      text not null,
+  body       text not null,
+  created_at timestamptz not null default now(),
+  sent_at    timestamptz
+);
+alter table broadcasts enable row level security;
 alter table settings     enable row level security;
 alter table members      enable row level security;
 alter table games        enable row level security;
@@ -350,6 +359,7 @@ end $$;
 create or replace function admin_save_game(p_token text, p_id bigint, p_date date, p_time text,
     p_title text, p_place text, p_deadline timestamptz, p_min int, p_repeat int default 1)
 returns json language plpgsql security definer set search_path = public as $$
+declare old games; nw games; chg text := '';
 begin
   perform _admin(p_token);
   if p_id is null then
@@ -359,10 +369,27 @@ begin
               nullif(trim(p_place), ''), p_deadline + make_interval(days => i * 7), coalesce(p_min, 9));
     end loop;
   else
+    select * into old from games where id = p_id;
+    if not found then raise exception 'NO_GAME'; end if;
     update games set game_date = p_date, start_time = nullif(p_time, '')::time,
-           title = coalesce(nullif(trim(p_title), ''), '정기 경기'), place = nullif(trim(p_place), ''),
-           deadline = p_deadline, min_players = coalesce(p_min, 9)
-     where id = p_id;
+           title = coalesce(nullif(trim(old.title), ''), '정기 경기'), place = nullif(trim(p_place), ''),
+           deadline = p_deadline, min_players = coalesce(p_min, old.min_players, 9)
+     where id = p_id returning * into nw;
+    -- 바뀐 내용 정리 → 팀원 전체에게 변경 알림
+    if old.game_date <> nw.game_date or old.start_time is distinct from nw.start_time then
+      chg := chg || E'\n일정: ' || _game_label(old) || ' → ' || _game_label(nw);
+    end if;
+    if old.place is distinct from nw.place then
+      chg := chg || E'\n장소: ' || coalesce(old.place, '-') || ' → ' || coalesce(nw.place, '-');
+    end if;
+    if old.deadline <> nw.deadline then
+      chg := chg || E'\n투표 마감: ' || to_char(nw.deadline at time zone 'Asia/Seoul', 'FMMM/FMDD HH24:MI');
+      -- 새 마감 기준으로 리마인드·결과 알림을 다시 보내도록 초기화
+      delete from notify_log where game_id = p_id and kind <> 'open';
+    end if;
+    if chg <> '' then
+      insert into broadcasts (game_id, title, body) values (p_id, '📢 경기 정보 변경', _game_label(nw) || coalesce(' · ' || nw.place, '') || chg);
+    end if;
   end if;
   return json_build_object('ok', true);
 end $$;
@@ -435,7 +462,7 @@ declare
   today date := (p_now at time zone 'Asia/Seoul')::date;
   h int; kinds text[]; newk text[]; lbl text; dl text; left_s text; lft interval;
   ttl text; msg text; cnt_yes int; cnt_late int; cnt_no int; cnt_maybe int; cnt_none int;
-  none_names text; last_h int; a admin_alerts;
+  none_names text; last_h int; a admin_alerts; b broadcasts;
 begin
   select * into s from settings where id = 1;
 
@@ -541,6 +568,15 @@ begin
                        from push_subs ps where ps.member_id = m.id;
       end loop;
     end if;
+  end loop;
+
+  -- (3-2) 경기 정보 변경 → 팀원 전체
+  for b in select * from broadcasts where sent_at is null order by id loop
+    update broadcasts set sent_at = p_now where id = b.id;
+    return query select mm.token, ps.endpoint, ps.p256dh, ps.auth, b.title, b.body,
+                        'chg-' || b.id, b.game_id, false, 'push', null::text
+                   from members mm join push_subs ps on ps.member_id = mm.id
+                  where mm.active;
   end loop;
 
   -- (4) 마감 후 변경 알림 → 운영진
