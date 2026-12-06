@@ -4,7 +4,9 @@
 import webpush from 'npm:web-push@3.6.7';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
-const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || (() => {
+  try { const k = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); return k.default || Object.values(k)[0]; } catch { return ''; }
+})() as string;
 const APP_URL = (Deno.env.get('APP_URL') || '').replace(/\/?$/, '/');
 webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') || APP_URL,
   Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
