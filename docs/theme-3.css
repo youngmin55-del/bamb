@@ -1,0 +1,61 @@
+/* ============================================================
+   3번 테마 — Pantone 2027 공식 팔레트 'Surf & Turf' 기반 라이트(낮 경기장) 테마
+   Seed Pearl·Sun Kiss(바탕) · Aqua Splash(강조) · Niagara(진한 강조·글자) · Dolphin(보조 글자) · Cuban Sand(경고) · Foam Green(연습)
+   ============================================================ */
+:root {
+  --bg: #f3eee3; --card: #fffdf8; --card2: #f3ede1; --line: #e1d6c3;
+  --text: #173a4c; --sub: #6f6774; --accent: #85ced1;
+  --yes: #85ced1; --late: #b5764a; --no: #b5764a; --maybe: #9a8f98;
+  --on-accent: #0e3442; --deep: #3d7895; --sand: #c4a688; --foam: #c9d9bb;
+  --acc-rgb: 133 206 209; --deep-rgb: 61 120 149;
+}
+html, body { background: var(--bg); color: var(--text); }
+.top { background: rgba(250,247,240,.93) !important; border-bottom-color: var(--line) !important; }
+#tabs, nav.tabs { background: rgba(255,253,248,.97) !important; border-top-color: var(--line) !important; }
+.wm, .wm small { color: var(--text); }
+.wm small { color: var(--deep) !important; }
+.card { box-shadow: 0 1px 2px rgba(23,58,76,.06), 0 6px 18px rgba(23,58,76,.05); }
+
+/* 버튼 · 선택 */
+.btn, .choice.on.yes, .proxy .pb button.on, .namegrid button:active, .gtype.tg, .seg button.on { color: var(--on-accent); }
+.btn.ghost, .btn.small.ghost { color: var(--text); }
+.choice.on.no { background: var(--text); border-color: var(--text); color: #fff; }
+.choice.yes.on { box-shadow: 0 0 0 3px rgb(var(--acc-rgb) / .35); }
+.choice.no:not(.on) { color: var(--text); }
+.gtype.tp { background: var(--foam); color: #2c4220; }
+.btn.danger { background: #fbe9e4; color: #a2482c; border-color: #efc5b8; }
+.toast { background: var(--text) !important; color: #fff !important; }
+
+/* 박스 톤 */
+.notice, .rbadge, .rmsg.ok, .cmp.up, .kings li.meRow { background: #e5f4f4; }
+.notice { border-color: #b9e1e2; }
+.rbadge, .rmsg.ok, .cmp.up { color: var(--deep); }
+.notice.warn, .rmsg.warn, .cmp.down, .dl.urgent { background: #f8eadb; border-color: #e7cdb2; color: #8a5a33; }
+.dl.closed { background: #f6e3df; color: #a2482c; }
+.card.result, .card.calp { border-color: #b9e1e2; }
+.chip.yes, .g4, .g2, .pd.r1 { border-color: #9fd3d5 !important; }
+.chip.no { border-color: #e7cdb2; }
+.g3, .pd.r3 { border-color: #e7cdb2 !important; }
+.pd.r1 { background: #e5f4f4; }
+.rank .n.top { color: var(--deep); }
+.bar.big i { background: linear-gradient(90deg, var(--deep), #85ced1); }
+.bar.big em { background: var(--text); }
+.ytable .yr2.win { background: #eef8f8; }
+.gwx b { color: var(--deep); }
+b[style*="accent"], .hist .hn { color: var(--deep); }
+
+/* 일정 카드 강조 그라데이션 (진한 청록 줄 + 아쿠아 빛) */
+.card.game { border-left-color: rgb(var(--deep-rgb) / var(--a, 1));
+  background: linear-gradient(90deg, rgb(var(--acc-rgb) / calc(var(--a, 1) * .22)), transparent 60%), var(--card); }
+.card.game.result { border-left-color: rgb(111 103 116 / var(--a, 1)); background: var(--card); }
+.gnote { background: #fbf1e2; border-color: #e9d2b4; color: #5b4128; }
+.naverbox { background: #f2faf4; border-color: #9fd9b1; }
+
+/* 입력칸 */
+.form input, .form textarea, .form select, input, textarea, select { background: #fff; border-color: var(--line); color: var(--text); }
+.reload { background: var(--card) !important; color: var(--deep) !important; }
+.code { color: var(--text); }
+.tabs button.on, .rbadge, .card.form.editing { color: var(--deep); }
+.card.form.editing, .themes .th.on { border-color: var(--deep); }
+.themes .th.on { box-shadow: 0 0 0 2px var(--deep); }
+.top { border-bottom: 3px solid var(--accent) !important; }

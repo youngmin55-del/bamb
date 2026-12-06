@@ -15,12 +15,16 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=20">
-  <link rel="stylesheet" href="theme-2027.css?v=22" id="theme2027">
+  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="theme-2027.css?v=23" id="themeCss">
+  <script>(function(){try{var t=localStorage.getItem('bamb_theme')||'2',l=document.getElementById('themeCss');
+    if(t==='1'){l.remove();}else if(t==='3'){l.href='theme-3.css?v=23';}
+    document.documentElement.setAttribute('data-theme',t);
+    var c={'1':'#111111','2':'#0b1424','3':'#f3eee3'}[t];document.querySelector('meta[name=theme-color]').setAttribute('content',c);}catch(e){}})();</script>
 </head>
 <body>
   <header class="top">
-    <div class="brand"><img src="icons/logo-2027.png" alt=""><div class="wm">BAMB<small>BASEBALL CLUB</small></div><span id="teamName" hidden>뱀브야구단</span></div>
+    <div class="brand"><img id="brandLogo" src="icons/logo-2027.png" alt=""><div class="wm">BAMB<small>BASEBALL CLUB</small></div><span id="teamName" hidden>뱀브야구단</span></div>
     <div class="topR"><div id="who" class="who"></div><button id="reloadBtn" class="reload" title="새로고침" aria-label="새로고침">↻</button></div>
   </header>
   <div id="banner"></div>
@@ -33,6 +37,6 @@
   </nav>
   <div id="toast" class="toast"></div>
   <script src="config.js"></script>
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

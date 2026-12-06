@@ -615,6 +615,12 @@
       <div class="meta" style="margin-top:8px">한 번만 연결하면 운영진이 경기·연습 일정을 올릴 때마다 내 캘린더에 자동으로 들어가요.
       삼성 캘린더는 '구글 캘린더'로 연결하면 함께 보여요. (반영까지 몇 시간 걸릴 수 있어요)</div>`;
   }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.themes [data-theme]'); if (!b) return;
+    try { localStorage.setItem('bamb_theme', b.dataset.theme); } catch (_) {}
+    location.reload();
+  });
+  if ((localStorage.getItem('bamb_theme') || '2') === '1') { const l = document.getElementById('brandLogo'); if (l) l.src = 'icons/icon-192.png'; }
   function bindCal() {
     $$('[data-cal]').forEach((a) => a.addEventListener('click', () => { calState.set('done'); setTimeout(() => render(), 800); }));
     $$('.calbtns [data-copy], .naverbox [data-copy]').forEach((b) => b.addEventListener('click', () => { copyText(b.dataset.copy, b); calState.set('done'); }));
@@ -639,6 +645,10 @@
         <div class="code" style="margin-top:12px">${esc(state.me.token)}</div>
       </section>
       <section class="card"><h2>📅 캘린더 자동 연동 ${calState.get() === 'done' ? '<span class="tag ok">연결함</span>' : ''}</h2>${calButtons()}</section>
+      <section class="card"><h2>🎨 화면 색상</h2>
+        <div class="themes">${[['1', '클래식', '#111111', '#E8B41C'], ['2', '2027 우주', '#13203a', '#85ced1'], ['3', '2027 서프', '#fffdf8', '#3d7895']].map(([k, n, bg, ac]) =>
+          `<button class="th ${(localStorage.getItem('bamb_theme') || '2') === k ? 'on' : ''}" data-theme="${k}"><i style="background:${bg};border-color:${ac}"><b style="background:${ac}"></b></i>${k}. ${n}</button>`).join('')}</div>
+        <div class="meta" style="margin-top:8px">이 폰에서만 바뀌어요.</div></section>
       <section class="card"><h2>📲 앱 설치 방법</h2>${installGuide(false)}</section>
       <section class="card"><h2>🔔 앱 알림</h2>
         <div class="meta">상태: ${pushTxt}</div>
