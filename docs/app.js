@@ -479,7 +479,7 @@
       <details class="names"><summary>대리 입력 (카톡·전화로 답한 사람)</summary>
         <div class="proxy">${state.members.map((m) => {
           const v = vmap[m.id] === 'late' ? 'yes' : vmap[m.id];
-          return `<div class="pr"><span>${m.back_no != null ? `<span class="no">${m.back_no}</span>` : ''}${esc(m.name)}</span><div class="pb">
+          return `<div class="pr"><span>${m.back_no != null ? `<span class="bno">${m.back_no}</span>` : ''}${esc(m.name)}</span><div class="pb">
             <button data-g="${g.id}" data-m="${m.id}" data-s="yes" class="${v === 'yes' ? 'on' : ''}">참석</button>
             <button data-g="${g.id}" data-m="${m.id}" data-s="no" class="${v === 'no' ? 'on' : ''}">불참</button>
             <button data-g="${g.id}" data-m="${m.id}" data-s="">✕</button></div></div>`;
@@ -582,7 +582,7 @@
 
       <section class="card"><h2>🏆 3개월 출석왕</h2>
         ${top.length ? `<ol class="kings">${top.map((x) => { const rk = 1 + all.filter((y) => y.attended > x.attended).length; return `<li class="${x.id === state.me.id ? 'meRow' : ''}"><span class="k">${rk <= 3 ? medal[rk - 1] : rk}</span>
-          <span class="kn">${x.back_no != null ? `<span class="no">${x.back_no}</span>` : ''}${esc(x.name)}</span>
+          <span class="kn">${x.back_no != null ? `<span class="bno">${x.back_no}</span>` : ''}${esc(x.name)}</span>
           <span class="kr">${x.attended}/${x.total} · ${Math.round((x.attended / x.total) * 100)}%</span></li>`; }).join('')}</ol>`
           : '<div class="meta" style="margin-top:8px">일정이 끝나면 출석왕이 공개돼요</div>'}
         <div class="badges">
@@ -692,7 +692,7 @@
     const award = rows.filter((x) => x.rank <= 3 && x.attended > 0);
     const medal = { 1: '🥇', 2: '🥈', 3: '🥉' };
     const tie = (x) => rows.filter((o) => o.rank === x.rank).length > 1 ? ' (공동)' : '';
-    const nm = (x) => `${x.back_no != null ? `<span class="no">${x.back_no}</span>` : ''}${esc(x.name)}`;
+    const nm = (x) => `${x.back_no != null ? `<span class="bno">${x.back_no}</span>` : ''}${esc(x.name)}`;
     if (!N) { $('#yrBody').innerHTML = `<div class="meta" style="margin-top:10px">${yearSel}년에 끝난 일정이 아직 없어요. 일정이 끝날 때마다 자동으로 누적돼요.</div>`; return; }
     $('#yrBody').innerHTML = `
       <div class="podium">${award.map((x) => `<div class="pd r${x.rank}"><div class="pm">${medal[x.rank]}</div><div class="pn">${nm(x)}</div>
@@ -774,7 +774,7 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
         <textarea id="newNames" placeholder="홍길동&#10;김철수"></textarea>
         <div class="actions"><button class="btn" id="addNames">추가</button></div>
         <div class="mlist" style="margin-top:12px">${adminMembers.map((m) => `
-          <div class="m"><div class="l"><b>${m.back_no != null ? `<span class="no">${m.back_no}</span>` : ''}${esc(m.name)}</b>${m.role ? `<span class="tag">${esc(m.role)}</span>` : ''}${m.is_admin ? '<span class="tag">운영진</span>' : ''}${!m.active ? '<span class="tag x">탈퇴</span>' : ''}
+          <div class="m"><div class="l"><b>${m.back_no != null ? `<span class="bno">${m.back_no}</span>` : ''}${esc(m.name)}</b>${m.role ? `<span class="tag">${esc(m.role)}</span>` : ''}${m.is_admin ? '<span class="tag">운영진</span>' : ''}${!m.active ? '<span class="tag x">탈퇴</span>' : ''}
             ${m.active ? (m.push ? '<span class="tag ok">알림✓</span>' : m.claimed ? '<span class="tag x">알림✗</span>' : '<span class="tag">미가입</span>') : ''}
             <small>${m.phone ? esc(m.phone.replace(/(\d{3})(\d{3,4})(\d{4})/, '$1-$2-$3')) + ' · ' : ''}코드 ${esc(m.token)}</small></div>
             <div class="r"><select class="btn small ghost" data-mid="${m.id}">
