@@ -107,7 +107,7 @@
     }
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; renderBanner(); });
     window.addEventListener('appinstalled', () => { deferredPrompt = null; toast('설치 완료! 홈 화면 아이콘으로 열어 주세요'); renderBanner(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && token && state) refresh(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && token && state) { refresh(); syncPush(); } });
     $$('#tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; render(); window.scrollTo(0, 0); }));
 
     const u = new URL(location.href);
@@ -243,6 +243,9 @@
       } else if (Notification.permission === 'default') {
         h += `<div class="notice"><b>🔔 알림을 켜 주세요</b>투표를 안 했을 때만 마감 전에 알려드려요.
           <div class="row"><button class="btn small" id="pushOn">알림 켜기</button></div></div>`;
+      } else if (Notification.permission === 'granted' && state && !state.me.push) {
+        h += `<div class="notice warn"><b>🔔 알림 연결이 끊겼어요</b>버튼을 눌러 다시 연결해 주세요.
+          <div class="row"><button class="btn small" id="pushOn">다시 연결</button></div></div>`;
       } else if (Notification.permission === 'denied') {
         h += `<div class="notice warn"><b>알림이 차단돼 있어요</b>${isIOS ? '설정 → 알림 → 뱀브출석 → 알림 허용' : '설정 → 앱 → 뱀브출석(또는 Chrome) → 알림 허용'} 후 앱을 다시 열어 주세요.</div>`;
       }
@@ -265,7 +268,11 @@
     return Uint8Array.from(raw, (c) => c.charCodeAt(0));
   }
   async function subscribe() {
-    const reg = await navigator.serviceWorker.ready;
+    // 서비스워커가 준비 안 되면 다시 등록 (무한 대기 방지)
+    const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+    let reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) reg = await navigator.serviceWorker.register('sw.js');
+    reg = await withTimeout(navigator.serviceWorker.ready, 10000, '앱 준비가 늦어요. 앱을 닫았다 다시 열어 주세요');
     const key = b64ToU8(C.VAPID_PUBLIC_KEY);
     let sub = await reg.pushManager.getSubscription();
     if (sub && sub.options && sub.options.applicationServerKey) {
@@ -277,15 +284,27 @@
     await api('save_push', { p_token: token, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
     if (state) state.me.push = Math.max(1, state.me.push);
   }
+  function pushHelp() {
+    const msg = isIOS
+      ? '아이폰 설정 → 알림 → 뱀브출석 → 알림 허용을 켠 뒤 앱을 다시 열어 주세요.'
+      : '바탕화면 BAMB 아이콘을 길게 눌러 → 앱 정보 → 알림 → 허용을 켜 주세요.\n(또는 Chrome ⋮ → 설정 → 사이트 설정 → 알림 → youngmin55-del.github.io 허용)\n그다음 앱을 다시 열면 자동으로 연결돼요.';
+    alert('알림 허용 창이 뜨지 않았어요.\n\n' + msg);
+  }
+  let pushBusy = false;
   async function enablePush() {
+    if (pushBusy) return;
+    pushBusy = true;
+    $$('#pushOn, #meOn').forEach((b) => { b.disabled = true; b.textContent = '연결 중…'; });
     try {
-      const perm = await Notification.requestPermission();
-      if (perm !== 'granted') { toast('알림이 허용되지 않았어요'); renderBanner(); return; }
+      // 권한 창이 안 뜨는 폰(조용한 알림 설정 등)은 8초 뒤 안내
+      const perm = await Promise.race([Notification.requestPermission(), new Promise((r) => setTimeout(() => r('timeout'), 8000))]);
+      if (perm === 'timeout') { pushHelp(); return; }
+      if (perm !== 'granted') { toast('알림이 허용되지 않았어요'); pushHelp(); return; }
       await subscribe();
       toast('알림이 켜졌어요 🔔');
       testNotification();
     } catch (e) { toast('알림 설정 실패: ' + e.message); }
-    renderBanner(); if (tab === 'me') render();
+    finally { pushBusy = false; renderBanner(); if (tab === 'me') render(); }
   }
   async function syncPush() {
     if (!pushOK || Notification.permission !== 'granted' || (isIOS && !standalone)) return;
