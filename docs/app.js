@@ -13,7 +13,7 @@
   const ERR = {
     INVALID_TOKEN: '코드가 맞지 않아요', BAD_JOIN_CODE: '팀 가입코드가 틀려요',
     ALREADY_TAKEN: '이미 다른 기기에서 선택된 이름이에요. 운영진에게 개인코드를 받아 주세요',
-    NOT_ADMIN: '운영진만 할 수 있어요', GAME_OVER: '이미 지난 경기예요', NO_GAME: '경기를 찾을 수 없어요',
+    NOT_ADMIN: '운영진만 할 수 있어요', GAME_OVER: '이미 지난 일정이에요', NO_GAME: '일정을 찾을 수 없어요',
     CANNOT_DEMOTE_SELF: '본인 권한은 해제할 수 없어요', NO_MEMBER: '회원을 찾을 수 없어요', BAD_PHONE: '휴대폰 번호를 확인해 주세요 (010으로 시작)',
   };
 
@@ -111,7 +111,10 @@
     $$('#tabs button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; render(); window.scrollTo(0, 0); }));
 
     const u = new URL(location.href);
-    const t = u.searchParams.get('t');
+    let t = u.searchParams.get('t');
+    // 로그아웃한 코드는 홈 화면 아이콘 주소에 남아 있어도 자동 로그인하지 않음
+    let out = null; try { out = localStorage.getItem('bamb_out'); } catch {}
+    if (t && out && t.toUpperCase() === out) { t = null; u.searchParams.delete('t'); history.replaceState(null, '', u); }
     if (t) { token = t.toUpperCase(); store.set(token); }
     else token = store.get();
     if (token) {
@@ -138,6 +141,7 @@
   }
 
   function logout() {
+    try { if (token) localStorage.setItem('bamb_out', token); } catch {}
     token = null; state = null; store.set(null);
     const u = new URL(location.href); u.searchParams.delete('t'); history.replaceState(null, '', u);
   }
@@ -194,6 +198,7 @@
 
   async function login(t) {
     token = t; store.set(t);
+    try { localStorage.removeItem('bamb_out'); } catch {}
     const u = new URL(location.href); u.searchParams.set('t', t); u.searchParams.delete('j'); history.replaceState(null, '', u);
     await refresh(true);
     if (state) toast(`${state.me.name}님 환영해요!`);
@@ -332,6 +337,14 @@
   }
 
   // ----- 투표 -----
+  // 일정 종류: 경기 / 연습 / 기타(직접 입력)
+  function typeOf(g) {
+    const t = (g.title || '').trim();
+    if (!t || t === '정기 경기' || t === '경기') return { t: '경기', e: '⚾', c: 'tg' };
+    if (t === '연습') return { t: '연습', e: '🏃', c: 'tp' };
+    return { t, e: '📌', c: 'to' };
+  }
+
   // ----- 출석 통계 (최근 3개월) -----
   function myStats() {
     const list = state.stats || [];
@@ -344,11 +357,11 @@
     return { attended: mine.attended, total, rate, avg, rank, n: list.length, streak: state.me.streak || 0, best: state.me.best_streak || 0 };
   }
   function grade(rate) {
-    if (rate == null) return { e: '🌱', t: '기록 쌓는 중', c: 'g0', msg: '경기에 참석하면 출석률이 쌓여요' };
+    if (rate == null) return { e: '🌱', t: '기록 쌓는 중', c: 'g0', msg: '경기·연습에 참석하면 출석률이 쌓여요' };
     if (rate >= 90) return { e: '👑', t: '개근왕', c: 'g4', msg: '팀의 기둥! 이대로만 가요' };
     if (rate >= 70) return { e: '🔥', t: '주전급', c: 'g3', msg: '꾸준함이 실력입니다' };
     if (rate >= 50) return { e: '⚾', t: '레귤러', c: 'g2', msg: '조금만 더 나오면 주전급!' };
-    return { e: '🌱', t: '분발 필요', c: 'g1', msg: '이번 주말, 그라운드에서 봬요!' };
+    return { e: '🌱', t: '분발 필요', c: 'g1', msg: '다음 일정, 그라운드에서 봬요!' };
   }
   function motiveStrip() {
     const st = myStats(), gr = grade(st.rate);
@@ -361,7 +374,7 @@
   function renderVote() {
     const games = state.games;
     if (!games.length) {
-      $('#view').innerHTML = motiveStrip() + `<div class="empty">예정된 경기가 없어요<br><small>${state.me.is_admin ? '관리 탭에서 투표를 올려 주세요' : '운영진이 투표를 올리면 알려드릴게요'}</small></div>`;
+      $('#view').innerHTML = motiveStrip() + `<div class="empty">예정된 일정이 없어요<br><small>${state.me.is_admin ? '관리 탭에서 투표를 올려 주세요' : '운영진이 투표를 올리면 알려드릴게요'}</small></div>`;
     } else {
       $('#view').innerHTML = motiveStrip() + calPrompt() + games.map(gameCard).join('');
     }
@@ -403,6 +416,7 @@
         }).join('')}</div>
       </details>` : '';
     const head = `
+      <span class="gtype ${typeOf(g).c}">${typeOf(g).e} ${esc(typeOf(g).t)}</span>
       <div class="gdate">${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 <span>(${W[d.getUTCDay()]})</span></div>
       ${g.start_time ? `<div class="gtime">${esc(g.start_time)}</div>` : ''}
       ${g.place ? `<div class="gplace">📍 ${esc(g.place)}</div>` : ''}`;
@@ -413,8 +427,8 @@
         <div class="rbadge">📋 투표 결과 · 마감됨</div>
         ${head}
         <div class="rnum"><div><b>${by.yes.length}</b><span>참석</span></div><div><b>${by.no.length}</b><span>불참</span></div><div><b>${by.none.length}</b><span>미응답</span></div></div>
-        <div class="rmsg ${ok ? 'ok' : 'warn'}">${ok ? `✅ 경기 성사! ${by.yes.length}명이 함께합니다` : `⚠️ 최소 인원(${g.min_players || 9}명)까지 ${(g.min_players || 9) - by.yes.length}명 부족`}</div>
-        <div class="mine">${my === 'yes' ? '🙌 나는 <b>참석</b> · 경기장에서 봬요!' : my === 'no' ? '나는 <b>불참</b> · 변경하면 운영진에게 알림이 가요' : '나는 <b>미응답</b>'}</div>
+        <div class="rmsg ${ok ? 'ok' : 'warn'}">${ok ? `✅ ${typeOf(g).t} 확정! ${by.yes.length}명이 함께합니다` : `⚠️ 최소 인원(${g.min_players || 9}명)까지 ${(g.min_players || 9) - by.yes.length}명 부족`}</div>
+        <div class="mine">${my === 'yes' ? '🙌 나는 <b>참석</b> · 그라운드에서 봬요!' : my === 'no' ? '나는 <b>불참</b> · 변경하면 운영진에게 알림이 가요' : '나는 <b>미응답</b>'}</div>
         ${group(by, 'yes', '✅ 참석 명단')}
         <details class="names"><summary>불참 ${by.no.length} · 미응답 ${by.none.length} <u>명단</u></summary>
           ${group(by, 'no', '불참')}${group(by, 'none', '미응답')}
@@ -471,7 +485,7 @@
       const { by, my } = splitVotes(g);
       const d = new Date(g.game_date + 'T00:00:00Z');
       return `<details class="hist"><summary>
-          <span class="hd">${d.getUTCMonth() + 1}/${d.getUTCDate()}(${W[d.getUTCDay()]})</span>
+          <span class="hd">${d.getUTCMonth() + 1}/${d.getUTCDate()}(${W[d.getUTCDay()]})</span><span class="ht">${typeOf(g).e}</span>
           <span class="hp">${esc(g.place || '')}</span>
           <span class="hn">✅${by.yes.length}</span>
           <span class="hm ${my || 'none'}">${my === 'yes' ? '참석' : my === 'no' ? '불참' : '미응답'}</span></summary>
@@ -485,12 +499,12 @@
         <div class="mgrade">${gr.t}</div>
         <div class="bar big"><i style="width:${st.rate || 0}%"></i>${st.avg != null ? `<em style="left:${st.avg}%" title="팀 평균"></em>` : ''}</div>
         <div class="mrow">
-          <div><b>${st.attended}/${st.total}</b><span>참석 경기</span></div>
+          <div><b>${st.attended}/${st.total}</b><span>참석 일정</span></div>
           <div><b>${st.avg != null ? st.avg + '%' : '-'}</b><span>팀 평균</span></div>
           <div><b>${st.rank ? st.rank + '위' : '-'}</b><span>${st.n}명 중</span></div>
           <div><b>🔥${st.streak}</b><span>연속 참석</span></div>
         </div>
-        <div class="mmsg">${gr.msg}${need ? ` · 앞으로 ${need}경기 더 나오면 ${grade(nextGoal).e} ${grade(nextGoal).t}!` : ''}${st.best > st.streak ? ` · 최고 기록 ${st.best}연속` : ''}</div>
+        <div class="mmsg">${gr.msg}${need ? ` · 앞으로 ${need}번 더 나오면 ${grade(nextGoal).e} ${grade(nextGoal).t}!` : ''}${st.best > st.streak ? ` · 최고 기록 ${st.best}연속` : ''}</div>
         ${st.rate != null && st.avg != null ? `<div class="cmp ${st.rate >= st.avg ? 'up' : 'down'}">${st.rate >= st.avg ? `팀 평균보다 ${st.rate - st.avg}%p 높아요 👍` : `팀 평균보다 ${st.avg - st.rate}%p 낮아요 — 다음 경기 참석으로 따라잡기!`}</div>` : ''}
       </section>
 
@@ -498,14 +512,14 @@
         ${top.length ? `<ol class="kings">${top.map((x) => { const rk = 1 + all.filter((y) => y.attended > x.attended).length; return `<li class="${x.id === state.me.id ? 'meRow' : ''}"><span class="k">${rk <= 3 ? medal[rk - 1] : rk}</span>
           <span class="kn">${x.back_no != null ? `<span class="no">${x.back_no}</span>` : ''}${esc(x.name)}</span>
           <span class="kr">${x.attended}/${x.total} · ${Math.round((x.attended / x.total) * 100)}%</span></li>`; }).join('')}</ol>`
-          : '<div class="meta" style="margin-top:8px">경기가 끝나면 출석왕이 공개돼요</div>'}
+          : '<div class="meta" style="margin-top:8px">일정이 끝나면 출석왕이 공개돼요</div>'}
         <div class="badges">
           <span>👑 개근왕 90%↑</span><span>🔥 주전급 70%↑</span><span>⚾ 레귤러 50%↑</span><span>🌱 분발 필요</span>
         </div>
       </section>
 
-      <section class="card"><h2>📋 지난 경기 결과</h2>
-        ${hist || '<div class="meta" style="margin-top:8px">최근 3개월 동안 끝난 경기가 없어요</div>'}
+      <section class="card"><h2>📋 지난 일정 결과</h2>
+        ${hist || '<div class="meta" style="margin-top:8px">최근 3개월 동안 끝난 일정이 없어요</div>'}
       </section>`;
   }
 
@@ -515,7 +529,7 @@
     const g = `<a class="btn ${isAndroid ? '' : 'ghost'} cal" data-cal="google" href="${calGoogle}" target="_blank" rel="noopener">📅 구글 캘린더</a>`;
     return `<div class="calbtns">${isAndroid ? g + ios : ios + g}
       <button class="btn ghost cal" data-copy="${calHttps}">🔗 주소 복사 (기타 캘린더)</button></div>
-      <div class="meta" style="margin-top:8px">한 번만 연결하면 운영진이 경기를 올릴 때마다 내 캘린더에 자동으로 들어가요.
+      <div class="meta" style="margin-top:8px">한 번만 연결하면 운영진이 경기·연습 일정을 올릴 때마다 내 캘린더에 자동으로 들어가요.
       삼성 캘린더는 '구글 캘린더'로 연결하면 함께 보여요. (반영까지 몇 시간 걸릴 수 있어요)</div>`;
   }
   function bindCal() {
@@ -525,7 +539,7 @@
   }
   function calPrompt() {
     if (calState.get()) return '';
-    return `<section class="card calp"><b>📅 경기 일정, 내 캘린더에 자동으로 넣을까요?</b>
+    return `<section class="card calp"><b>📅 경기·연습 일정, 내 캘린더에 자동으로 넣을까요?</b>
       <div class="meta">처음 한 번만 연결하면 끝이에요.</div>${calButtons()}
       <button class="linkbtn" id="calLater">다음에 할게요 (내 정보 탭에서 언제든 가능)</button></section>`;
   }
@@ -587,7 +601,7 @@
     const years = [...new Set([def, k.getUTCFullYear(), ...r.years])].sort((a, b) => b - a);
     $('#yrSel').innerHTML = years.map((v) => `<option value="${v}" ${v === yearSel ? 'selected' : ''}>${v}년</option>`).join('');
     $('#yrSel').onchange = () => loadYear(Number($('#yrSel').value));
-    $('#yrInfo').textContent = `끝난 경기 ${r.games}회 기준 (1~12월 누적)`;
+    $('#yrInfo').textContent = `끝난 경기·연습 ${r.games}회 기준 (1~12월 누적)`;
     const N = r.games;
     const rows = r.rows.map((x) => ({ ...x, none: Math.max(0, N - x.responded), rate: N ? Math.round((x.attended / N) * 100) : 0 }));
     rows.forEach((x) => { x.rank = 1 + rows.filter((o) => o.attended > x.attended || (o.attended === x.attended && o.responded > x.responded)).length; });
@@ -595,20 +609,20 @@
     const medal = { 1: '🥇', 2: '🥈', 3: '🥉' };
     const tie = (x) => rows.filter((o) => o.rank === x.rank).length > 1 ? ' (공동)' : '';
     const nm = (x) => `${x.back_no != null ? `<span class="no">${x.back_no}</span>` : ''}${esc(x.name)}`;
-    if (!N) { $('#yrBody').innerHTML = `<div class="meta" style="margin-top:10px">${yearSel}년에 끝난 경기가 아직 없어요. 경기가 끝날 때마다 자동으로 누적돼요.</div>`; return; }
+    if (!N) { $('#yrBody').innerHTML = `<div class="meta" style="margin-top:10px">${yearSel}년에 끝난 일정이 아직 없어요. 일정이 끝날 때마다 자동으로 누적돼요.</div>`; return; }
     $('#yrBody').innerHTML = `
       <div class="podium">${award.map((x) => `<div class="pd r${x.rank}"><div class="pm">${medal[x.rank]}</div><div class="pn">${nm(x)}</div>
-        <div class="ps">${x.rank}위${tie(x)} · ${x.attended}/${N}경기 · ${x.rate}%</div></div>`).join('') || '<div class="meta">아직 수상 후보가 없어요</div>'}</div>
-      <div class="meta" style="margin:8px 0 4px">순위 기준: ① 참석 경기 수 ② 같으면 투표 응답 수 · 그래도 같으면 공동 수상</div>
+        <div class="ps">${x.rank}위${tie(x)} · ${x.attended}/${N}회 · ${x.rate}%</div></div>`).join('') || '<div class="meta">아직 수상 후보가 없어요</div>'}</div>
+      <div class="meta" style="margin:8px 0 4px">순위 기준: ① 참석 횟수 ② 같으면 투표 응답 수 · 그래도 같으면 공동 수상</div>
       <div class="actions" style="display:flex;gap:8px;margin:10px 0"><button class="btn small" id="yrShare">시상 명단 공유</button><button class="btn small ghost" id="yrCsv">전체 엑셀(CSV) 저장</button></div>
       <div class="ytable"><div class="yh"><span>순위</span><span>이름</span><span>참석</span><span>불참</span><span>미응답</span><span>출석률</span></div>
       ${rows.map((x) => `<div class="yr2 ${x.rank <= 3 && x.attended > 0 ? 'win' : ''}"><span>${x.rank <= 3 && x.attended > 0 ? medal[x.rank] : x.rank}</span><span>${nm(x)}</span>
         <span>${x.attended}</span><span>${x.absent}</span><span>${x.none}</span><span>${x.rate}%</span></div>`).join('')}</div>`;
     $('#yrShare').onclick = () => shareText(
 `🏅 ${state.team} ${yearSel}년 출석 시상
-(${yearSel}년 경기 ${N}회 기준)
+(${yearSel}년 경기·연습 ${N}회 기준)
 
-${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ? x.back_no + '번 ' : ''}${x.name} — ${x.attended}경기 참석 (${x.rate}%)`).join('\n')}
+${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ? x.back_no + '번 ' : ''}${x.name} — ${x.attended}회 참석 (${x.rate}%)`).join('\n')}
 
 한 해 동안 그라운드를 지켜주셔서 감사합니다! ⚾`, `${yearSel} 출석 시상`);
     $('#yrCsv').onclick = () => {
@@ -633,7 +647,10 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
     if (!eg) editGameId = null;
     $('#view').innerHTML = `
       <section class="card form ${eg ? 'editing' : ''}" id="gForm"><h2>${eg ? `✏️ 투표 수정 · ${esc(gameLabel(eg))}` : '➕ 참석 투표 올리기'}</h2>
-        <div class="two"><div><label>경기 날짜</label><input type="date" id="gDate" value="${eg ? eg.game_date : sat}"></div>
+        <label>종류</label>
+        <div class="seg" id="gType">${['경기', '연습'].map((t) => `<button type="button" data-t="${t}" class="${(eg ? typeOf(eg).t : '경기') === t ? 'on' : ''}">${t === '경기' ? '⚾ 경기' : '🏃 연습'}</button>`).join('')}
+          <input id="gTypeEtc" placeholder="기타 (예: 청백전, 회식)" value="${eg && !['경기', '연습'].includes(typeOf(eg).t) ? esc(typeOf(eg).t) : ''}"></div>
+        <div class="two"><div><label>날짜</label><input type="date" id="gDate" value="${eg ? eg.game_date : sat}"></div>
           <div><label>시간</label><input type="time" id="gTime" value="${eg ? (eg.start_time || '') : '08:00'}"></div></div>
         <label>장소</label><input id="gPlace" placeholder="예: 기장 드림볼파크" value="${eg ? esc(eg.place || '') : ''}">
         <label>투표 마감</label><input type="datetime-local" id="gDl" value="${eg ? localDT(eg.deadline) : deadlineFor(sat)}">
@@ -641,8 +658,8 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
         <div class="meta" style="margin-top:8px">${eg ? '날짜·시간·장소·마감을 바꾸면 팀원 전체에게 변경 알림이 가요. 투표 기록은 그대로 유지돼요.' : '올리면 팀원 전체에게 앱 알림이 가고, 미투표자에게는 마감 24시간·3시간 전에 알림이 다시 가요.'}</div>
       </section>
 
-      <section class="card"><h2>📅 예정 경기</h2>
-        ${state.games.length ? state.games.map((g) => `<div class="mlist"><div class="m"><div class="l"><b>${esc(gameLabel(g))}</b>
+      <section class="card"><h2>📅 예정 일정</h2>
+        ${state.games.length ? state.games.map((g) => `<div class="mlist"><div class="m"><div class="l"><b>${typeOf(g).e} ${esc(gameLabel(g))} ${esc(typeOf(g).t)}</b>
           <small>${g.place ? esc(g.place) + ' · ' : ''}마감 ${fmtDT(g.deadline)} · 응답 ${g.votes.length}/${state.members.length}</small></div>
           <div class="r"><button class="btn small ghost" data-edit="${g.id}">수정</button><button class="btn small danger" data-del="${g.id}">삭제</button></div></div></div>`).join('') : '<div class="meta">없음</div>'}
       </section>
@@ -695,6 +712,8 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
       </section>`;
 
     let dlEdited = !!eg;
+    $$('#gType button').forEach((b) => b.addEventListener('click', () => { $$('#gType button').forEach((x) => x.classList.toggle('on', x === b)); $('#gTypeEtc').value = ''; }));
+    $('#gTypeEtc').addEventListener('input', () => { if ($('#gTypeEtc').value.trim()) $$('#gType button').forEach((x) => x.classList.remove('on')); });
     $('#gCancel')?.addEventListener('click', () => { editGameId = null; renderAdmin(); });
     $$('[data-edit]').forEach((b) => b.addEventListener('click', () => { editGameId = Number(b.dataset.edit); renderAdmin(); window.scrollTo(0, 0); }));
     $('#gDl').addEventListener('input', () => { dlEdited = true; });
@@ -704,7 +723,7 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
       if (!date || !dl) return toast('날짜와 마감을 입력하세요');
       try {
         await api('admin_save_game', {
-          p_token: token, p_id: eg ? eg.id : null, p_date: date, p_time: $('#gTime').value, p_title: '',
+          p_token: token, p_id: eg ? eg.id : null, p_date: date, p_time: $('#gTime').value, p_title: ($('#gTypeEtc').value.trim() || ($('#gType .on')?.dataset.t) || '경기'),
           p_place: $('#gPlace').value, p_deadline: dl + ':00+09:00', p_min: eg ? eg.min_players : 9, p_repeat: 1,
         });
         toast(eg ? '수정했어요. 변경 내용이 팀원들에게 알림으로 가요' : '투표를 올렸어요. 팀원들에게 알림이 갑니다');
@@ -712,12 +731,12 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
       } catch (e) { toast(e.message); }
     });
     $$('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-      if (!confirm('이 경기와 투표 기록을 삭제할까요?')) return;
+      if (!confirm('이 일정과 투표 기록을 삭제할까요?')) return;
       try { await api('admin_delete_game', { p_token: token, p_id: Number(b.dataset.del) }); toast('삭제했어요'); await refresh(); } catch (e) { toast(e.message); }
     }));
     $('#shareJoin').addEventListener('click', () => shareText(
 `⚾ ${s.team_name} 출석 앱 오픈!
-앞으로 주말 경기 참석은 앱으로 투표해 주세요. 투표 안 하면 마감 전에 폰으로 알림이 갑니다.
+앞으로 경기·연습 참석은 앱으로 투표해 주세요. 투표 안 하면 마감 전에 폰으로 알림이 갑니다.
 
 ① 아래 링크 열기 → 본인 이름 선택
 ${appUrl}?j=${s.join_code}

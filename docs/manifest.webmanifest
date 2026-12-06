@@ -1,7 +1,7 @@
 {
   "name": "BAMB 뱀브야구단 출석",
   "short_name": "뱀브출석",
-  "description": "뱀브야구단 주말 경기 참석 투표",
+  "description": "뱀브야구단 경기·연습 참석 투표",
   "display": "standalone",
   "scope": "./",
   "background_color": "#111111",

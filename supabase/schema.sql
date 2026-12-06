@@ -372,12 +372,15 @@ begin
     select * into old from games where id = p_id;
     if not found then raise exception 'NO_GAME'; end if;
     update games set game_date = p_date, start_time = nullif(p_time, '')::time,
-           title = coalesce(nullif(trim(old.title), ''), '정기 경기'), place = nullif(trim(p_place), ''),
+           title = coalesce(nullif(trim(p_title), ''), old.title), place = nullif(trim(p_place), ''),
            deadline = p_deadline, min_players = coalesce(p_min, old.min_players, 9)
      where id = p_id returning * into nw;
     -- 바뀐 내용 정리 → 팀원 전체에게 변경 알림
     if old.game_date <> nw.game_date or old.start_time is distinct from nw.start_time then
       chg := chg || E'\n일정: ' || _game_label(old) || ' → ' || _game_label(nw);
+    end if;
+    if old.title is distinct from nw.title then
+      chg := chg || E'\n종류: ' || old.title || ' → ' || nw.title;
     end if;
     if old.place is distinct from nw.place then
       chg := chg || E'\n장소: ' || coalesce(old.place, '-') || ' → ' || coalesce(nw.place, '-');
@@ -476,7 +479,7 @@ begin
 
   for g in select * from games ga where ga.game_date >= today and ga.created_at <= p_now
            order by ga.deadline loop
-    lbl := _game_label(g) || coalesce(' · ' || g.place, '');
+    lbl := _game_label(g) || ' ' || case when g.title in ('정기 경기', '경기') then '경기' else g.title end || coalesce(' · ' || g.place, '');
     dl  := to_char(g.deadline at time zone 'Asia/Seoul', 'FMMM/FMDD HH24:MI');
 
     select count(*) filter (where vv.status = 'yes'), count(*) filter (where vv.status = 'late'),
@@ -558,7 +561,7 @@ begin
                  ' · 미응답 ' || (cnt_none + cnt_maybe) ||
                  coalesce(E'\n미응답: ' || none_names, '');
         elsif v_status in ('yes', 'late') then
-          ttl := '✅ 경기 확정';
+          ttl := '✅ ' || case when g.title in ('정기 경기', '경기') then '경기' else g.title end || ' 확정';
           msg := lbl || E'\n참석 ' || (cnt_yes + cnt_late) || '명으로 마감됐어요. 경기장에서 봬요!';
         else
           continue;

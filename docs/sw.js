@@ -1,7 +1,7 @@
 /* 뱀브야구단 출석 — 서비스워커 (푸시 알림 · 오프라인) */
 importScripts('config.js');
 const C = self.APP_CONFIG || {};
-const CACHE = 'bamb-v11';
+const CACHE = 'bamb-v12';
 const ASSETS = ['./', 'index.html', 'app.js', 'style.css', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/badge-72.png'];
 

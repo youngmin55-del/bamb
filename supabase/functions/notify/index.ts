@@ -51,7 +51,8 @@ async function calendar() {
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//BAMB//Attendance//KO', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     `X-WR-CALNAME:⚾ ${team}`, 'X-WR-TIMEZONE:Asia/Seoul', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
   for (const g of games) {
-    const title = `⚾ ${team}${g.title && g.title !== '정기 경기' ? ' ' + g.title : ' 경기'}`;
+    const ty = !g.title || g.title === '정기 경기' ? '경기' : g.title;
+    const title = `${ty === '경기' ? '⚾' : ty === '연습' ? '🏃' : '📌'} ${team} ${ty}`;
     L.push('BEGIN:VEVENT', `UID:bamb-game-${g.id}@bamb`, `DTSTAMP:${utc(new Date())}`);
     if (g.start_time) {
       const start = new Date(`${g.game_date}T${g.start_time.slice(0, 5)}:00+09:00`);

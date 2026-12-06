@@ -247,3 +247,14 @@ details.hist summary::-webkit-details-marker { display: none; }
 
 .card.form.editing { border-color: var(--accent); }
 .mlist .m .r .btn + .btn { margin-left: 4px; }
+
+/* 일정 종류 */
+.gtype { display: inline-block; font-size: 12.5px; font-weight: 800; padding: 3px 10px; border-radius: 99px; margin-bottom: 8px; }
+.gtype.tg { background: var(--accent); color: #111; }
+.gtype.tp { background: #f2f2f3; color: #111; }
+.gtype.to { background: var(--card2); color: var(--text); border: 1px solid var(--line); }
+.seg { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 6px; }
+.seg button { padding: 11px 6px; border-radius: 11px; border: 1px solid var(--line); background: var(--card2); font-weight: 700; cursor: pointer; }
+.seg button.on { background: var(--accent); color: #111; border-color: var(--accent); }
+.seg input { min-width: 0; }
+.hist .ht { width: 20px; }
