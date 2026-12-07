@@ -1,0 +1,34 @@
+name: 매일 데이터 백업
+
+# 매일 새벽 4시 23분(한국) 출석앱 전체 데이터를 받아 보관합니다.
+# 데이터는 감독님 복원키로만 열리게 암호화된 상태로 받습니다.
+on:
+  schedule:
+    - cron: '23 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: 백업 받기
+        run: |
+          mkdir -p backups
+          curl -sf --retry 3 --retry-delay 20 -o /tmp/b.json https://nojdobgfrdfqbumxpmgk.supabase.co/functions/v1/notify/backup.enc
+          jq -e '.v and .key and .data and .counts.members > 0' /tmp/b.json > /dev/null
+          D=$(TZ=Asia/Seoul date +%F)
+          cp /tmp/b.json "backups/$D.json"
+          cp /tmp/b.json backups/latest.json
+          echo "$D $(jq -c .counts /tmp/b.json)" >> backups/log.txt
+      - name: 저장
+        run: |
+          git config user.name "bamb-bot"
+          git config user.email "bamb-bot@users.noreply.github.com"
+          git add backups
+          git commit -qm "백업 $(TZ=Asia/Seoul date +%F)" || echo "변경 없음"
+          git push -q
