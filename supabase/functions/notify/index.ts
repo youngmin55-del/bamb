@@ -37,6 +37,37 @@ async function push(sub: Sub, payload: unknown, tag: string) {
   }
 }
 
+// ---------- 암호화 백업 (GET …/notify/backup.enc) ----------
+// 감독님만 가진 복원키(개인키)로만 열 수 있도록 공개키로 잠가서 내보냅니다.
+// 비공개 저장소 bamb-backup 의 GitHub Actions가 매일 받아 보관합니다.
+const BACKUP_PUB = 'MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAv3eR7dST0hZktu0zGFPY0N0liufOAM8sw57mcAPLlUpXiEeg1tj3U2emPGmNb5FxU/dQEQGS5m4cfujsinTabxErtibMlTn+cSGvkbgWNTcShb9F1r466ZXjaNrAymWgoXpbJP4bwP4k9XgtLrUgznRE21qoao+lgbvSdp1H84ozqeJyJqyl3LrRsAihw/L8MtVLpjIR6ZUi+OQ1pDUtxOQepnzGgLTkZW5BFQj0EgEZCVnctqi8T2JjikIfDUeGokI0yYyg/j/fzNItFBtNnLWWLjVhHijUxlV45zbs2RTG7EJPlDu8Lbflq8wn9qr+h5I4d2V6Qaw+TwT/ddFsGwcNEgrocrlVExSQdZGTX8oGNGh6mk4o+3HtXBcI190dCLnlt11HMtsZjrKuWiRKS6MIkezaRyx5NfeOweEZzTfJVFFM3ePoDUxtMkKrtXrzDn1WcMV5EuX2o/3d4eVBdgUuIF7MNp/KpZEeL4vDDFa466kwfQoTrDiLCvQyNNJxz0nUkR6JlBcHWjWN1uI5S0e9uYJ1BjgjHfilxwB9kkkGGazT66ZNi2u2UlQMc6mkfKVLaXz75m76M8xBlFlvoj4MdCzXyY5cRWdtv3R9VdV81AUWVcvgDw+thSY1VMmOlyzF34+CGbI9xeqzz4Y4dRGcn1zNgzFcs1kNBEsMC+sCAwEAAQ==';
+const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+async function backup() {
+  const tables = ['settings', 'members', 'games', 'votes', 'push_subs', 'notify_log', 'admin_alerts', 'broadcasts'];
+  const data: Record<string, unknown[]> = {};
+  for (const t of tables) {
+    const rows: unknown[] = [];
+    for (let off = 0; ; off += 1000) {
+      const page = await rest(`${t}?select=*&limit=1000&offset=${off}`);
+      rows.push(...page);
+      if (page.length < 1000) break;
+    }
+    data[t] = rows;
+  }
+  const time = new Date().toISOString();
+  const raw = new TextEncoder().encode(JSON.stringify({ time, data }));
+  const gz = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  const aes = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const enc = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, gz));
+  const der = Uint8Array.from(atob(BACKUP_PUB), (c) => c.charCodeAt(0));
+  const pub = await crypto.subtle.importKey('spki', der, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+  const wrapped = new Uint8Array(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, pub, new Uint8Array(await crypto.subtle.exportKey('raw', aes))));
+  const counts = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v.length]));
+  return new Response(JSON.stringify({ v: 1, time, counts, key: b64(wrapped), iv: b64(iv), data: b64(enc) }),
+    { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+}
+
 // ---------- 캘린더 구독 피드 (GET …/notify/bamb.ics) ----------
 async function calendar() {
   const since = new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10);
@@ -71,6 +102,7 @@ async function calendar() {
 
 Deno.serve(async (req) => {
   if (req.method === 'GET' && new URL(req.url).pathname.endsWith('.ics')) return calendar();
+  if (req.method === 'GET' && new URL(req.url).pathname.endsWith('/backup.enc')) return backup();
   // 데이터베이스(예약 실행)에서 온 요청만 처리
   if (req.headers.get('x-cron-secret') !== Deno.env.get('CRON_SECRET')) return new Response('unauthorized', { status: 401 });
   let body: { test_name?: string } = {};
