@@ -178,6 +178,13 @@ input,select,textarea{background:#0e1a30}
 .grip:active{cursor:grabbing;color:var(--field)}
 .grip:focus-visible{outline:2px solid var(--field);outline-offset:2px;border-radius:6px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* iOS 날짜·시간 칸 정렬 */
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;width:100%;max-width:100%;min-width:0;height:46px;line-height:24px;text-align:left}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.8)}
+input:not([type=checkbox]):not([type=date]):not([type=time]),select{height:46px}
+.row input,.row select,.score input{height:auto}
+label.f{overflow:hidden}
 </style>
 
 <div class="wrap">
