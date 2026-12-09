@@ -332,3 +332,9 @@ h2 .ic, .card > b .ic, .notice b .ic { color: var(--accent); margin-right: 2px; 
 .rk2 { background: #cfd6de; color: #2c333b; border-color: #cfd6de; }
 .rk3 { background: #e0a47a; color: #3d1f08; border-color: #e0a47a; }
 .pd .pm .rk { width: 34px; height: 34px; font-size: 16px; }
+
+/* 아이폰: 16px보다 작은 입력칸·선택칸을 누르면 화면이 확대되면서 하단 탭이 중간에 떠 버리는 문제 방지 */
+@supports (-webkit-touch-callout: none) {
+  input, select, textarea { font-size: 16px !important; }
+}
+.tabs { transform: translateZ(0); }
