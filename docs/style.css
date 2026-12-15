@@ -340,3 +340,14 @@ h2 .ic, .card > b .ic, .notice b .ic { color: var(--accent); margin-right: 2px; 
 .tabs { transform: translateZ(0); }
 
 .notice .fix { margin: 8px 0 6px; padding-left: 20px; line-height: 1.7; }
+
+/* 알림 점검 */
+.hgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+.hbox { border: 1px solid var(--line); border-radius: 11px; padding: 8px 2px; text-align: center; background: var(--card2); }
+.hbox b { display: block; font-size: 20px; }
+.hbox span { font-size: 11.5px; color: var(--sub); }
+.hbox.ok b { color: var(--accent); }
+.hbox.x b { color: var(--no, #e9568a); }
+.hrow { margin-top: 10px; font-size: 14px; line-height: 1.5; }
+.hrow .meta { margin-top: 2px; }
+.m small.hd { color: var(--sub); }

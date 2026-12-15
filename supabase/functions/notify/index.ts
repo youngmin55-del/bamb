@@ -21,10 +21,14 @@ async function rest(path: string, init: RequestInit = {}) {
 }
 
 type Sub = { endpoint: string; p256dh: string; auth: string };
+// 기기별 발송 결과 기록 (관리 화면 '알림 상태' 점검용)
+const mark = (endpoint: string, patch: Record<string, unknown>) =>
+  rest(`push_subs?endpoint=eq.${encodeURIComponent(endpoint)}`, { method: 'PATCH', body: JSON.stringify(patch) }).catch(() => {});
 async function push(sub: Sub, payload: unknown, tag: string) {
   try {
     await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
       JSON.stringify(payload), { TTL: 60 * 60 * 12, urgency: 'high', topic: tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) });
+    await mark(sub.endpoint, { last_ok: new Date().toISOString(), fail_count: 0 });
     return 'ok';
   } catch (e) {
     const code = (e as { statusCode?: number }).statusCode;
@@ -33,6 +37,7 @@ async function push(sub: Sub, payload: unknown, tag: string) {
       return 'gone';
     }
     console.error('push fail', code, String((e as { body?: string }).body || e).slice(0, 200));
+    await mark(sub.endpoint, { last_fail: new Date().toISOString(), fail_code: code || 0 });
     return 'fail';
   }
 }

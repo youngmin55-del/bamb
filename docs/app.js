@@ -103,9 +103,9 @@
 
   // ---------- 공통 UI ----------
   let toastT;
-  function toast(msg) {
+  function toast(msg, ms = 2200) {
     const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200);
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms);
   }
   async function copyText(t, btn) {
     let ok = false;
@@ -181,7 +181,7 @@
       if (!canTheme() && localStorage.getItem('bamb_theme')) { localStorage.removeItem('bamb_theme'); location.reload(); return; }
       if (state.me.is_admin && tab === 'admin') adminMembers = await api('admin_members', { p_token: token });
       render();
-      if (first) syncPush();
+      if (first) { syncPush(); reportClient(); }
     } catch (e) {
       if (e.code === 'INVALID_TOKEN') { logout(); renderLogin('개인코드가 바뀌었거나 맞지 않아요. 다시 로그인해 주세요.'); }
       else if (first) $('#view').innerHTML = `<div class="empty">연결에 실패했어요<br><small>${esc(e.message)}</small><br><br><button class="btn ghost" onclick="location.reload()">다시 시도</button></div>`;
@@ -360,22 +360,37 @@
       // 권한 창이 안 뜨는 폰(조용한 알림 설정 등)은 8초 뒤 안내
       const perm = await Promise.race([Notification.requestPermission(), new Promise((r) => setTimeout(() => r('timeout'), 8000))]);
       if (perm === 'timeout') { pushHelp(); return; }
-      if (perm !== 'granted') { toast('알림이 허용되지 않았어요'); pushHelp(); return; }
+      if (perm !== 'granted') { toast('알림이 허용되지 않았어요'); reportClient(); pushHelp(); return; }
       await subscribe();
       toast('알림이 켜졌어요 🔔');
+      reportClient();
       testNotification();
     } catch (e) { toast('알림 설정 실패: ' + e.message); }
     finally { pushBusy = false; renderBanner(); if (tab === 'me') render(); }
+  }
+  // 앱을 열 때 기기 상태를 서버에 남김 → 관리 화면 '알림 점검'에 표시
+  function reportClient() {
+    const info = { os: isIOS ? '아이폰' : isAndroid ? '안드로이드' : 'PC', sa: !!standalone, inapp: !!inApp,
+      perm: pushOK ? Notification.permission : '지원 안 함', v: 28 };
+    api('report_client', { p_token: token, p_info: info }).catch(() => {});
   }
   async function syncPush() {
     if (!pushOK || Notification.permission !== 'granted' || (isIOS && !standalone)) return;
     try { await subscribe(); } catch {}
   }
+  // 테스트 알림: 폰 안에서 띄우는 게 아니라 '서버에서 실제로' 보냄 → 진짜 알림 경로 점검
   async function testNotification() {
     try {
-      const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification('⚾ 알림 연결 완료', { body: '투표를 안 하면 마감 전에 이렇게 알려드려요.', icon: 'icons/icon-192.png', badge: 'icons/badge-72.png', tag: 'test' });
-    } catch (e) { toast('테스트 실패: ' + e.message); }
+      await syncPush();
+      const r = await api('request_test_push', { p_token: token });
+      if (!r.ok) { toast('이 폰이 알림에 연결돼 있지 않아요. 알림 켜기를 먼저 눌러 주세요'); return; }
+      toast('서버에서 알림을 보냈어요. 20초 안에 안 오면 폰 알림 설정을 확인해 주세요', 6000);
+    } catch (e) {
+      // 서버 점검 기능이 아직 준비 전이면 폰 안에서만 띄워 봄
+      try { const reg = await navigator.serviceWorker.ready;
+        await reg.showNotification('⚾ 알림 연결 완료', { body: '투표를 안 하면 마감 전에 이렇게 알려드려요.', icon: 'icons/icon-192.png', badge: 'icons/badge-72.png', tag: 'test' });
+      } catch (e2) { toast('테스트 실패: ' + e2.message); }
+    }
   }
 
   // ---------- 화면 ----------
@@ -784,6 +799,26 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
     const s = state.settings;
     const ms = adminMembers.filter((m) => m.active);
     const noPush = ms.filter((m) => !m.push);
+    const H = { ok: ['정상', 'ok'], fail: ['알림 실패', 'x'], deny: ['알림 차단', 'x'], off: ['알림 미설정', 'x'], none: ['미가입', ''] };
+    const health = (m) => {
+      const c = m.client || {};
+      if (!m.claimed && !m.last_seen && !m.push) return 'none';
+      if (c.perm === 'denied') return 'deny';
+      if (!m.push) return 'off';
+      if (m.push_fail && !m.push_ok) return 'fail';
+      return 'ok';
+    };
+    const ago = (t) => { if (!t) return ''; const d = Math.floor((Date.now() - new Date(t)) / 864e5); return d <= 0 ? '오늘' : d + '일 전'; };
+    const detail = (m) => {
+      const c = m.client || {}, x = [];
+      if (c.os) x.push(c.os + (c.os !== 'PC' ? (c.sa ? '·홈화면 앱' : c.inapp ? '·카톡 안' : '·브라우저') : ''));
+      if (c.perm) x.push({ granted: '권한 허용', denied: '권한 차단', default: '권한 안 물음' }[c.perm] || c.perm);
+      if (m.push) x.push(`기기 ${m.push}대${m.push_fail ? ` (실패 ${m.push_fail}${m.fail_code ? ' · ' + m.fail_code : ''})` : ''}`);
+      if (m.last_ok) x.push('알림 성공 ' + ago(m.last_ok));
+      if (m.last_seen) x.push('접속 ' + ago(m.last_seen));
+      return x.join(' · ');
+    };
+    const groups = {}; ms.forEach((m) => (groups[health(m)] = groups[health(m)] || []).push(m));
     const sat = nextSat();
     const eg = editGameId ? state.games.find((g) => g.id === editGameId) : null;
     if (!eg) editGameId = null;
@@ -825,6 +860,16 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
           <button class="btn small ghost" id="shareStaff">운영진방 안내문 공유</button></div>
       </section>
 
+      <section class="card"><h2>${ic('bell')} 알림 점검</h2>
+        <div class="hgrid">${['ok', 'fail', 'deny', 'off', 'none'].map((k) => `<div class="hbox ${H[k][1]}"><b>${(groups[k] || []).length}</b><span>${H[k][0]}</span></div>`).join('')}</div>
+        ${['fail', 'deny', 'off', 'none'].filter((k) => (groups[k] || []).length).map((k) => `<div class="hrow"><b>${H[k][0]}</b> ${groups[k].map((m) => esc(m.name)).join(', ')}
+          <div class="meta">${{ fail: '서버는 보냈는데 폰이 받지 않았어요 → 그 폰에서 앱을 열고 내 정보 → 다시 연결 → 테스트 알림',
+            deny: '폰에서 알림을 막아 둔 상태 → 아이폰: 설정→알림→뱀브출석 허용 / 안드로이드: Chrome→설정→사이트 설정→알림→허용',
+            off: '앱은 들어왔지만 알림 켜기를 안 했어요 → 앱 첫 화면 노란 알림 켜기',
+            none: '아직 앱에 들어온 적이 없어요 → 설치 링크 다시 보내기' }[k]}</div></div>`).join('')}
+        <div class="meta" style="margin-top:8px">각자 앱을 열 때 상태가 갱신돼요. '알림 성공'은 서버에서 보낸 알림이 그 폰까지 전달된 마지막 날짜예요.</div>
+      </section>
+
       <section class="card form"><h2>${ic('users')} 회원 (${ms.length}명 · 알림 켬 ${ms.length - noPush.length}명)</h2>
         ${noPush.length ? `<div class="notice warn" style="margin-top:10px"><b>알림 안 켠 회원 ${noPush.length}명</b>${noPush.map((m) => esc(m.name)).join(', ')}
           <div class="row"><button class="btn small" id="copyNoPush">독려 메시지 복사</button></div></div>` : ''}
@@ -833,7 +878,8 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
         <div class="actions"><button class="btn" id="addNames">추가</button></div>
         <div class="mlist" style="margin-top:12px">${adminMembers.map((m) => `
           <div class="m"><div class="l"><b>${m.back_no != null ? `<span class="bno">${m.back_no}</span>` : ''}${esc(m.name)}</b>${m.role ? `<span class="tag">${esc(m.role)}</span>` : ''}${m.is_admin ? '<span class="tag">운영진</span>' : ''}${!m.active ? '<span class="tag x">탈퇴</span>' : ''}
-            ${m.active ? (m.push ? '<span class="tag ok">알림✓</span>' : m.claimed ? '<span class="tag x">알림✗</span>' : '<span class="tag">미가입</span>') : ''}
+            ${m.active ? `<span class="tag ${H[health(m)][1]}">${H[health(m)][0]}</span>` : ''}
+            ${m.active && detail(m) ? `<small class="hd">${esc(detail(m))}</small>` : ''}
             <small>${m.phone ? esc(m.phone.replace(/(\d{3})(\d{3,4})(\d{4})/, '$1-$2-$3')) + ' · ' : ''}코드 ${esc(m.token)}</small></div>
             <div class="r"><select class="btn small ghost" data-mid="${m.id}">
               <option value="">관리 ▾</option>

@@ -111,6 +111,14 @@ create table if not exists broadcasts (
   created_at timestamptz not null default now(),
   sent_at    timestamptz
 );
+alter table broadcasts add column if not exists member_id bigint references members(id) on delete cascade;  -- 있으면 그 사람에게만(알림 점검)
+-- 점검용: 마지막 접속·기기 상태 / 기기별 발송 결과
+alter table members   add column if not exists last_seen timestamptz;
+alter table members   add column if not exists client jsonb;
+alter table push_subs add column if not exists last_ok timestamptz;
+alter table push_subs add column if not exists last_fail timestamptz;
+alter table push_subs add column if not exists fail_code int;
+alter table push_subs add column if not exists fail_count int not null default 0;
 alter table broadcasts enable row level security;
 alter table settings     enable row level security;
 alter table members      enable row level security;
@@ -314,9 +322,45 @@ begin
   return (select coalesce(json_agg(json_build_object(
             'id', mm.id, 'name', mm.name, 'token', mm.token, 'is_admin', mm.is_admin,
             'active', mm.active, 'claimed', mm.claimed_at is not null, 'phone', mm.phone, 'back_no', mm.back_no, 'role', mm.role,
-            'push', (select count(*) from push_subs ps where ps.member_id = mm.id))
+            'push', (select count(*) from push_subs ps where ps.member_id = mm.id),
+            'push_ok', (select count(*) from push_subs ps where ps.member_id = mm.id and ps.last_ok is not null
+                          and (ps.last_fail is null or ps.last_ok > ps.last_fail)),
+            'push_fail', (select count(*) from push_subs ps where ps.member_id = mm.id and ps.last_fail is not null
+                          and (ps.last_ok is null or ps.last_fail > ps.last_ok)),
+            'last_ok', (select max(ps.last_ok) from push_subs ps where ps.member_id = mm.id),
+            'fail_code', (select ps.fail_code from push_subs ps where ps.member_id = mm.id and ps.last_fail is not null order by ps.last_fail desc limit 1),
+            'last_seen', mm.last_seen, 'client', mm.client)
           order by mm.active desc, mm.back_no nulls last, mm.name), '[]') from members mm);
 end $$;
+
+-- 앱을 열 때마다: 마지막 접속·기기 상태 기록 (개인코드로 들어온 사람도 '가입'으로 처리)
+create or replace function report_client(p_token text, p_info jsonb) returns json
+language plpgsql security definer set search_path = public as $$
+declare m members;
+begin
+  m := _me(p_token);
+  update members set last_seen = now(), client = p_info, claimed_at = coalesce(claimed_at, now()) where id = m.id;
+  return json_build_object('ok', true);
+end $$;
+
+-- 내 폰으로 '서버에서' 실제 알림 보내 보기 (기기 상태 점검)
+create or replace function request_test_push(p_token text) returns json
+language plpgsql security definer set search_path = public as $$
+declare m members;
+begin
+  m := _me(p_token);
+  if not exists (select 1 from push_subs where member_id = m.id) then
+    return json_build_object('ok', false, 'reason', 'NO_DEVICE');
+  end if;
+  if exists (select 1 from broadcasts where member_id = m.id and created_at > now() - interval '20 seconds') then
+    return json_build_object('ok', true, 'again', true);
+  end if;
+  insert into broadcasts (game_id, title, body, member_id)
+  values (null, '🔔 알림 점검', '이 알림이 보이면 정상이에요. 투표 알림도 이렇게 옵니다.', m.id);
+  perform _kick_notify();
+  return json_build_object('ok', true);
+end $$;
+
 
 create or replace function admin_add_members(p_token text, p_names text) returns json
 language plpgsql security definer set search_path = public as $$
@@ -474,6 +518,15 @@ declare
 begin
   select * into s from settings where id = 1;
 
+  -- (0) 본인이 요청한 점검 알림 → 그 사람에게만, 시간 상관없이 바로
+  for b in select * from broadcasts where sent_at is null and member_id is not null order by id loop
+    update broadcasts set sent_at = p_now where id = b.id;
+    return query select mm.token, ps.endpoint, ps.p256dh, ps.auth, b.title, b.body,
+                        'test-' || b.id, null::bigint, false, 'push', null::text
+                   from members mm join push_subs ps on ps.member_id = mm.id
+                  where mm.id = b.member_id;
+  end loop;
+
   -- 방해금지 시간에는 아무것도 보내지 않음 (끝나면 밀린 알림이 나감)
   if (s.quiet_start > s.quiet_end and (hr >= s.quiet_start or hr < s.quiet_end))
      or (s.quiet_start < s.quiet_end and hr >= s.quiet_start and hr < s.quiet_end) then
@@ -579,7 +632,7 @@ begin
   end loop;
 
   -- (3-2) 경기 정보 변경 → 팀원 전체
-  for b in select * from broadcasts where sent_at is null order by id loop
+  for b in select * from broadcasts where sent_at is null and member_id is null order by id loop
     update broadcasts set sent_at = p_now where id = b.id;
     return query select mm.token, ps.endpoint, ps.p256dh, ps.auth, b.title, b.body,
                         'chg-' || b.id, b.game_id, false, 'push', null::text
@@ -635,6 +688,7 @@ grant execute on function join_list(text), join_claim(text, bigint, text), app_s
   admin_update_member(text, bigint, text, boolean, boolean, boolean, text),
   admin_save_game(text, bigint, date, text, text, text, timestamptz, int, int, text),
   admin_delete_game(text, bigint), admin_set_vote(text, bigint, bigint, text),
+  report_client(text, jsonb), request_test_push(text),
   admin_save_settings(text, text, text, int[], int, int), admin_year_stats(text, int)
 to anon, authenticated;
 grant execute on function claim_notifications(timestamptz, boolean) to service_role;
