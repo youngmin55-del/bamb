@@ -300,9 +300,9 @@ const POS = [
 ];
 const POSMAP = Object.fromEntries(POS.map(p=>[p.k,p]));
 const FIELD9 = ["P","C","1B","2B","3B","SS","LF","CF","RF"];
-const INN=[["","전체"],["odd","홀수"],["even","짝수"],["1-3","1~3회"],["4-6","4~6회"],["7-9","7~9회"],["1-4","1~4회"],["5-9","5~9회"],["1-5","1~5회"],["6-9","6~9회"]];
+const INN=[["","전체"],["odd","홀수"],["even","짝수"],["1-3","1~3회"],["4-6","4~6회"],["7-9","7~9회"],["1-4","1~4회"],["5-9","5~9회"],["1-5","1~5회"],["6-9","6~9회"],["split","홀/짝"]];
 const INNSHORT={odd:"홀수회",even:"짝수회","1-3":"1~3회","4-6":"4~6회","7-9":"7~9회","1-4":"1~4회","5-9":"5~9회","1-5":"1~5회","6-9":"6~9회"};
-function innSet(inn){ const a=[1,2,3,4,5,6,7,8,9]; if(!inn) return a; if(inn==="odd") return a.filter(x=>x%2); if(inn==="even") return a.filter(x=>!(x%2)); const [f,t]=inn.split("-").map(Number); return a.filter(x=>x>=f&&x<=t); }
+function innSet(inn){ const a=[1,2,3,4,5,6,7,8,9]; if(!inn) return a; if(inn==="odd"||inn==="split") return a.filter(x=>x%2); if(inn==="even") return a.filter(x=>!(x%2)); const [f,t]=inn.split("-").map(Number); return a.filter(x=>x>=f&&x<=t); }
 function sharers(ti,r){ return S.teams[ti].rows.filter(o=>o!==r && o.pos && o.pos===r.pos && FIELD9.includes(o.pos)); }
 const KEY = "bamb-lineup-v1", KEY_R = "bamb-roster-v1";
 
@@ -688,7 +688,7 @@ function openPicker(ti,i){
 function closePicker(){ document.getElementById("pickSheet").hidden=true; document.body.style.overflow=""; }
 document.getElementById("pickSheet").addEventListener("click",e=>{ if(e.target.closest("[data-close]")) closePicker(); });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape" && !document.getElementById("pickSheet").hidden) closePicker(); });
-document.getElementById("pickClear").onclick=()=>{ if(!pickCtx) return; const {ti,i}=pickCtx; const r=S.teams[ti].rows[i]; r.name=""; r.no=""; r.pos=""; r.inn=""; closePicker(); changed(); renderTeam(ti); };
+document.getElementById("pickClear").onclick=()=>{ if(!pickCtx) return; const {ti,i}=pickCtx; const r=S.teams[ti].rows[i]; r.name=""; r.no=""; r.pos=""; r.inn=""; r.pos2=""; closePicker(); changed(); renderTeam(ti); };
 document.getElementById("pickType").onclick=()=>{ if(!pickCtx) return; const {ti,i}=pickCtx; closePicker(); const el=document.getElementById(`nm${ti}_${i}`); if(el){ el.readOnly=false; el.focus(); el.select(); } };
 
 function rowEl(ti,i){
@@ -703,7 +703,14 @@ function rowEl(ti,i){
   const [nm,no,ps]=d.querySelectorAll("input,select");
   nm.value=r.name; no.value=r.no; ps.value=r.pos;
   const isel=d.querySelector(".innsel"); isel.value=r.inn||""; isel.disabled=!FIELD9.includes(r.pos);
-  isel.onchange=()=>{ r.inn=isel.value; changed(); updateStatus(ti); };
+  isel.onchange=()=>{ const was=r.inn==="split"; r.inn=isel.value; if(r.inn!=="split") r.pos2=""; changed(); if(was||r.inn==="split") renderTeam(ti); else updateStatus(ti); };
+  if(r.inn==="split"){
+    const ln=document.createElement("label"); ln.className="f inn innline";
+    ln.innerHTML=`<span>${POSMAP[r.pos]?.sh||""} 홀수회 → 짝수회</span><select id="ps2${ti}_${i}" aria-label="${i+1}번 타자 짝수회 수비 위치"><option value="">— 짝수회 수비 고르기</option>${FIELD9.map(k=>`<option value="${k}">${POSMAP[k].n} ${POSMAP[k].sh}</option>`).join("")}</select>`;
+    const s2=ln.querySelector("select"); s2.value=r.pos2||"";
+    s2.onchange=()=>{ r.pos2=s2.value; changed(); updateStatus(ti); };
+    d.appendChild(ln);
+  }
   const applyP=()=>{ const p=findPlayer(nm.value); if(!p) return; if(p.no){r.no=p.no; no.value=p.no;} if(!r.pos){ r.pos=pickPos(ti,p,r); ps.value=r.pos; updateStatus(ti);} changed(); };
   nm.oninput=()=>{r.name=nm.value; changed(); if(findPlayer(nm.value) && !r.no) applyP();};
   nm.addEventListener("click",()=>{ if(nm.readOnly) openPicker(ti,i); });
@@ -718,7 +725,7 @@ function rowEl(ti,i){
       if(!o.inn && !r.inn){ o.inn="odd"; r.inn="even"; }
       else if(o.inn==="odd" && !r.inn) r.inn="even";
       else if(o.inn==="even" && !r.inn) r.inn="odd"; }
-    if(!FIELD9.includes(r.pos)) r.inn="";
+    if(!FIELD9.includes(r.pos)){ r.inn=""; r.pos2=""; }
     changed(); renderTeam(ti);
   };
   if(selMode[ti]){
@@ -735,7 +742,7 @@ function rowEl(ti,i){
 function updateStatus(ti){
   const el=document.getElementById("st"+ti); if(!el) return;
   const cov={}; FIELD9.forEach(k=>cov[k]=Array(10).fill(0));
-  S.teams[ti].rows.forEach(r=>{ if(FIELD9.includes(r.pos)) innSet(r.inn).forEach(n=>cov[r.pos][n]++); });
+  S.teams[ti].rows.forEach(r=>{ if(FIELD9.includes(r.pos)) innSet(r.inn).forEach(n=>cov[r.pos][n]++); if(r.inn==="split" && FIELD9.includes(r.pos2)) innSet("even").forEach(n=>cov[r.pos2][n]++); });
   el.innerHTML="";
   const add=(cls,t)=>{const c=document.createElement("span"); c.className="chip"+(cls?" "+cls:""); c.textContent=t; el.appendChild(c);};
   const rng=a=>a.length===9?"":` ${a.join("·")}회`;
@@ -756,7 +763,7 @@ const T1=72, T2=40, T3=34, T4=22;          // 제목 / 강조 / 본문 / 캡션
 const ROW_MAX=76;                          // 모든 표의 기본 행 높이
 /* 출석앱 2027 배색: 네이비 + 아쿠아 */
 const NAVY="#0b1424";
-const INK="#0b1424", SUB="#5c6782", HAIR="#d5dbe6", FILL="#e3f3f3", WAITC="#f1f6fa";
+const INK="#0b1424", SUB="#47536d", HAIR="#a7b1c2", FILL="#e3f3f3", WAITC="#f1f6fa";
 const GRASS="#e8f4f1", GRASS2="#d6ebe5", DIRT="#f1ece4", DIRTLINE="#d6c9b6";
 const ACCENT="#85ced1";
 const TEAMCOL=[{main:"#1f8f95"},{main:"#0b1424"}];
@@ -769,8 +776,8 @@ const KP="'KoPubGothic','Apple SD Gothic Neo',sans-serif", FD=KP+" ", FB=KP, FM=
 function font(w,size,fam){ return `${w} ${size}px ${KP}`; }
 function setF(ctx,size,w){ ctx.font=`${w} ${size}px ${KP}`; }
 function fit(ctx,text,maxW,size,w){ let s=size; setF(ctx,s,w); while(s>12 && ctx.measureText(text).width>maxW){ s-=1; setF(ctx,s,w);} return s; }
-function hline(ctx,x1,x2,y,wd,col){ ctx.fillStyle=col; ctx.fillRect(x1,Math.round(y-wd/2),x2-x1,wd); }
-function vline(ctx,x,y1,y2,wd,col){ ctx.fillStyle=col; ctx.fillRect(Math.round(x-wd/2),y1,wd,y2-y1); }
+function hline(ctx,x1,x2,y,wd,col){ if(wd<2) wd=1.6; ctx.fillStyle=col; ctx.fillRect(x1,Math.round(y-wd/2),x2-x1,wd); }
+function vline(ctx,x,y1,y2,wd,col){ if(wd<2) wd=1.6; ctx.fillStyle=col; ctx.fillRect(Math.round(x-wd/2),y1,wd,y2-y1); }
 function txt(ctx,t,x,y,size,w,col,align){ setF(ctx,size,w); ctx.fillStyle=col; ctx.textAlign=align||"left"; ctx.fillText(t,x,y); }
 function spaced(ctx,t,x,y,gap){ let cx=x; for(const ch of t){ ctx.fillText(ch,cx,y); cx+=ctx.measureText(ch).width+gap; } return cx-gap-x; }
 function dateLabel(){
@@ -900,6 +907,12 @@ function drawLineup(ctx,ti,x,y,w,n,ROW,TEAM_H,COL_H){
       if(fld){ ctx.fillStyle=c.main; ctx.fillRect(bx,by,B,B); }
       else { ctx.strokeStyle=c.main; ctx.lineWidth=2; ctx.strokeRect(bx+1,by+1,B-2,B-2); }
       txt(ctx,p.n,bx+B/2,mid+1,T4,700,fld?"#fff":c.main,"center");
+      const p2=(fld&&r.inn==="split")?POSMAP[r.pos2||""]:null;
+      if(p2){
+        const label=narrow?`${p.sh}→${p2.k?p2.sh:"?"}`:`${p.ko} → ${p2.k?p2.ko:"?"}`;
+        ctx.fillStyle=INK; fit(ctx,label,cols[3].px-B-34-(narrow?0:110),T3,500); ctx.textAlign="left"; ctx.fillText(label,bx+B+14,mid);
+        if(!narrow){ const lw3=ctx.measureText(label).width; txt(ctx,"홀/짝",bx+B+14+lw3+12,mid,T3,500,SUB); }
+      } else {
       const inn=(fld&&r.inn)?INNSHORT[r.inn]:"";
       if(inn && narrow){ txt(ctx,inn.replace("수회","수"),bx+B+14,mid,T3,500,SUB); }
       else {
@@ -907,8 +920,9 @@ function drawLineup(ctx,ti,x,y,w,n,ROW,TEAM_H,COL_H){
         ctx.fillStyle=INK; setF(ctx,T3,500); ctx.textAlign="left"; ctx.fillText(label,bx+B+14,mid);
         if(inn){ const lw3=ctx.measureText(label).width; txt(ctx,inn,bx+B+14+lw3+12,mid,T3,500,SUB); }
       }
+      }
     }
-    if(i<n-1) hline(ctx,x,x+w,ry+ROW,1,i===8?"#a1a1a6":HAIR);
+    if(i<n-1) hline(ctx,x,x+w,ry+ROW,i===8?2:1,i===8?"#7d8799":HAIR);
   }
   const bot=ty+n*ROW;
   hline(ctx,x,x+w,bot,2,INK);
@@ -944,7 +958,7 @@ function drawField(ctx,x,y,s){
   ctx.restore();
 
   const teams = S.mode==="scrimmage" ? [0,1] : [0];
-  const who = teams.map(ti=>{ const m={}; S.teams[ti].rows.forEach((r,i)=>{ if(r.pos && FIELD9.includes(r.pos)) (m[r.pos]=m[r.pos]||[]).push({...r,ord:i+1}); }); return m; });
+  const who = teams.map(ti=>{ const m={}; S.teams[ti].rows.forEach((r,i)=>{ if(r.pos && FIELD9.includes(r.pos)) (m[r.pos]=m[r.pos]||[]).push({...r,ord:i+1,inn:r.inn==="split"?"odd":r.inn}); if(r.inn==="split" && FIELD9.includes(r.pos2)) (m[r.pos2]=m[r.pos2]||[]).push({...r,ord:i+1,inn:"even"}); }); return m; });
   const two=teams.length===2;
   const tw=290, sh=38;
   FIELD9.forEach(k=>{
@@ -955,7 +969,7 @@ function drawField(ctx,x,y,s){
     const filled=teams.some((_,j)=>(who[j][k]||[]).length);
     ctx.fillStyle="rgba(29,29,31,.08)"; ctx.fillRect(tx+4,ty+5,tw,th);
     ctx.fillStyle="#fff"; ctx.fillRect(tx,ty,tw,th);
-    ctx.fillStyle=filled?INK:"#c7c7cc"; ctx.fillRect(tx,ty,tw,sh);
+    ctx.fillStyle=filled?INK:"#a9b0bd"; ctx.fillRect(tx,ty,tw,sh);
     ctx.textBaseline="middle";
     txt(ctx,p.n,tx+14,ty+sh/2+1,T4,700,"#fff");
     txt(ctx,p.ko,tx+40,ty+sh/2+1,T4,500,"#fff");
@@ -971,7 +985,7 @@ function drawField(ctx,x,y,s){
              txt(ctx,meta,tx+tw-14,ly+1,T4,500,SUB,"right"); }
       else hline(ctx,nx,tx+tw-14,ly+12,1,HAIR);
     });
-    if(!filled){ ctx.strokeStyle="#c7c7cc"; ctx.lineWidth=1; ctx.strokeRect(tx+.5,ty+.5,tw-1,th-1); }
+    if(!filled){ ctx.strokeStyle="#a9b0bd"; ctx.lineWidth=1.6; ctx.strokeRect(tx+.5,ty+.5,tw-1,th-1); }
     ctx.textBaseline="alphabetic";
   });
   const notes=[];
