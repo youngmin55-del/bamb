@@ -338,3 +338,5 @@ h2 .ic, .card > b .ic, .notice b .ic { color: var(--accent); margin-right: 2px; 
   input, select, textarea { font-size: 16px !important; }
 }
 .tabs { transform: translateZ(0); }
+
+.notice .fix { margin: 8px 0 6px; padding-left: 20px; line-height: 1.7; }

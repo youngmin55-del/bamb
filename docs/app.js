@@ -301,7 +301,14 @@
         h += `<div class="notice warn"><b>${ic('bell')} 알림 연결이 끊겼어요</b>버튼을 눌러 다시 연결해 주세요.
           <div class="row"><button class="btn small" id="pushOn">다시 연결</button></div></div>`;
       } else if (Notification.permission === 'denied') {
-        h += `<div class="notice warn"><b>알림이 차단돼 있어요</b>${isIOS ? '설정 → 알림 → 뱀브출석 → 알림 허용' : '설정 → 앱 → 뱀브출석(또는 Chrome) → 알림 허용'} 후 앱을 다시 열어 주세요.</div>`;
+        h += isIOS
+          ? `<div class="notice warn"><b>알림이 차단돼 있어요</b>설정 → 알림 → 뱀브출석 → 알림 허용 후 앱을 다시 열어 주세요.</div>`
+          : `<div class="notice warn"><b>알림이 차단돼 있어요 (Chrome에서 풀어야 해요)</b>
+             <ol class="fix"><li><b>Chrome</b> 앱 열기 → 오른쪽 위 <b>⋮</b> → <b>설정</b></li>
+             <li><b>사이트 설정</b> → <b>알림</b></li>
+             <li>목록에서 <b>youngmin55-del.github.io</b> 찾아 누르고 → <b>허용</b></li>
+             <li>뱀브출석 앱을 완전히 껐다 다시 열기</li></ol>
+             <div class="meta">휴대폰 설정의 '앱 → 알림 허용'만으로는 안 풀려요. 위 Chrome 사이트 설정까지 바꿔야 합니다.</div></div>`;
       }
     }
     $('#banner').innerHTML = h;
