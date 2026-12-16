@@ -371,7 +371,7 @@
   // 앱을 열 때 기기 상태를 서버에 남김 → 관리 화면 '알림 점검'에 표시
   function reportClient() {
     const info = { os: isIOS ? '아이폰' : isAndroid ? '안드로이드' : 'PC', sa: !!standalone, inapp: !!inApp,
-      perm: pushOK ? Notification.permission : '지원 안 함', v: 28 };
+      perm: pushOK ? Notification.permission : '지원 안 함', v: 29 };
     api('report_client', { p_token: token, p_info: info }).catch(() => {});
   }
   async function syncPush() {
@@ -799,13 +799,14 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
     const s = state.settings;
     const ms = adminMembers.filter((m) => m.active);
     const noPush = ms.filter((m) => !m.push);
-    const H = { ok: ['정상', 'ok'], fail: ['알림 실패', 'x'], deny: ['알림 차단', 'x'], off: ['알림 미설정', 'x'], none: ['미가입', ''] };
+    const H = { ok: ['정상', 'ok'], wait: ['확인 전', ''], fail: ['알림 실패', 'x'], deny: ['알림 차단', 'x'], off: ['알림 미설정', 'x'], none: ['미가입', ''] };
     const health = (m) => {
       const c = m.client || {};
       if (!m.claimed && !m.last_seen && !m.push) return 'none';
       if (c.perm === 'denied') return 'deny';
       if (!m.push) return 'off';
       if (m.push_fail && !m.push_ok) return 'fail';
+      if (!m.push_ok) return 'wait';
       return 'ok';
     };
     const ago = (t) => { if (!t) return ''; const d = Math.floor((Date.now() - new Date(t)) / 864e5); return d <= 0 ? '오늘' : d + '일 전'; };
@@ -861,13 +862,13 @@ ${award.map((x) => `${medal[x.rank]} ${x.rank}위${tie(x)} ${x.back_no != null ?
       </section>
 
       <section class="card"><h2>${ic('bell')} 알림 점검</h2>
-        <div class="hgrid">${['ok', 'fail', 'deny', 'off', 'none'].map((k) => `<div class="hbox ${H[k][1]}"><b>${(groups[k] || []).length}</b><span>${H[k][0]}</span></div>`).join('')}</div>
+        <div class="hgrid">${['ok', 'wait', 'fail', 'deny', 'off', 'none'].map((k) => `<div class="hbox ${H[k][1]}"><b>${(groups[k] || []).length}</b><span>${H[k][0]}</span></div>`).join('')}</div>
         ${['fail', 'deny', 'off', 'none'].filter((k) => (groups[k] || []).length).map((k) => `<div class="hrow"><b>${H[k][0]}</b> ${groups[k].map((m) => esc(m.name)).join(', ')}
           <div class="meta">${{ fail: '서버는 보냈는데 폰이 받지 않았어요 → 그 폰에서 앱을 열고 내 정보 → 다시 연결 → 테스트 알림',
             deny: '폰에서 알림을 막아 둔 상태 → 아이폰: 설정→알림→뱀브출석 허용 / 안드로이드: Chrome→설정→사이트 설정→알림→허용',
             off: '앱은 들어왔지만 알림 켜기를 안 했어요 → 앱 첫 화면 노란 알림 켜기',
             none: '아직 앱에 들어온 적이 없어요 → 설치 링크 다시 보내기' }[k]}</div></div>`).join('')}
-        <div class="meta" style="margin-top:8px">각자 앱을 열 때 상태가 갱신돼요. '알림 성공'은 서버에서 보낸 알림이 그 폰까지 전달된 마지막 날짜예요.</div>
+        <div class="meta" style="margin-top:8px">'확인 전'은 기기는 연결됐지만 아직 이번 점검 이후 알림이 한 번도 안 간 사람이에요. 다음 투표 알림이 가면 정상/실패로 바뀌어요. 각자 앱을 열 때 상태가 갱신돼요. '알림 성공'은 서버에서 보낸 알림이 그 폰까지 전달된 마지막 날짜예요.</div>
       </section>
 
       <section class="card form"><h2>${ic('users')} 회원 (${ms.length}명 · 알림 켬 ${ms.length - noPush.length}명)</h2>
