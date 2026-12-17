@@ -100,6 +100,8 @@ textarea{min-height:110px;resize:vertical}
 .selbox input{width:20px;height:20px;padding:0;margin:0;accent-color:var(--warn)}
 .row.picked input:not([type=checkbox]),.row.picked select{background:var(--warn-soft);border-color:var(--warn)}
 .innline{grid-column:2 / -1;margin-top:-2px}
+.f.inn.xline{display:grid;grid-template-columns:auto minmax(0,1fr) 76px 34px;gap:6px}
+.f.inn.xline .mini{padding:0;height:34px}
 .f.inn{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;font-size:12px;color:var(--field);font-weight:700}
 .f.inn select{padding:7px 8px;font-size:14px}
 .row .nm[readonly]{cursor:pointer}
@@ -300,9 +302,16 @@ const POS = [
 ];
 const POSMAP = Object.fromEntries(POS.map(p=>[p.k,p]));
 const FIELD9 = ["P","C","1B","2B","3B","SS","LF","CF","RF"];
-const INN=[["","전체"],["odd","홀수"],["even","짝수"],["1-3","1~3회"],["4-6","4~6회"],["7-9","7~9회"],["1-4","1~4회"],["5-9","5~9회"],["1-5","1~5회"],["6-9","6~9회"],["split","홀/짝"]];
+const INN=[["","전체"],["odd","홀수"],["even","짝수"],["1-3","1~3회"],["4-6","4~6회"],["7-9","7~9회"],["1-4","1~4회"],["5-9","5~9회"],["1-5","1~5회"],["6-9","6~9회"],["add","+ 수비 추가"]];
 const INNSHORT={odd:"홀수회",even:"짝수회","1-3":"1~3회","4-6":"4~6회","7-9":"7~9회","1-4":"1~4회","5-9":"5~9회","1-5":"1~5회","6-9":"6~9회"};
-function innSet(inn){ const a=[1,2,3,4,5,6,7,8,9]; if(!inn) return a; if(inn==="odd"||inn==="split") return a.filter(x=>x%2); if(inn==="even") return a.filter(x=>!(x%2)); const [f,t]=inn.split("-").map(Number); return a.filter(x=>x>=f&&x<=t); }
+function innSet(inn){ const a=[1,2,3,4,5,6,7,8,9]; if(!inn) return a; if(inn==="odd"||inn==="split") return a.filter(x=>x%2); if(inn==="add") return a; if(inn==="even") return a.filter(x=>!(x%2)); const [f,t]=inn.split("-").map(Number); return a.filter(x=>x>=f&&x<=t); }
+/* 한 선수가 여러 자리를 이닝별로 맡을 때: r.extra=[{pos,inn}] (예전 홀/짝 방식도 자동 변환) */
+function extrasOf(r){
+  if(r.inn==="split"){ r.inn="odd"; r.extra=r.pos2?[{pos:r.pos2,inn:"even"}]:[]; delete r.pos2; }
+  if(!Array.isArray(r.extra)) r.extra=[];
+  return r.extra;
+}
+function innShort(inn){ return inn?INNSHORT[inn]:""; }
 function sharers(ti,r){ return S.teams[ti].rows.filter(o=>o!==r && o.pos && o.pos===r.pos && FIELD9.includes(o.pos)); }
 const KEY = "bamb-lineup-v1", KEY_R = "bamb-roster-v1";
 
@@ -688,7 +697,7 @@ function openPicker(ti,i){
 function closePicker(){ document.getElementById("pickSheet").hidden=true; document.body.style.overflow=""; }
 document.getElementById("pickSheet").addEventListener("click",e=>{ if(e.target.closest("[data-close]")) closePicker(); });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape" && !document.getElementById("pickSheet").hidden) closePicker(); });
-document.getElementById("pickClear").onclick=()=>{ if(!pickCtx) return; const {ti,i}=pickCtx; const r=S.teams[ti].rows[i]; r.name=""; r.no=""; r.pos=""; r.inn=""; r.pos2=""; closePicker(); changed(); renderTeam(ti); };
+document.getElementById("pickClear").onclick=()=>{ if(!pickCtx) return; const {ti,i}=pickCtx; const r=S.teams[ti].rows[i]; r.name=""; r.no=""; r.pos=""; r.inn=""; r.extra=[]; closePicker(); changed(); renderTeam(ti); };
 document.getElementById("pickType").onclick=()=>{ if(!pickCtx) return; const {ti,i}=pickCtx; closePicker(); const el=document.getElementById(`nm${ti}_${i}`); if(el){ el.readOnly=false; el.focus(); el.select(); } };
 
 function rowEl(ti,i){
@@ -703,14 +712,28 @@ function rowEl(ti,i){
   const [nm,no,ps]=d.querySelectorAll("input,select");
   nm.value=r.name; no.value=r.no; ps.value=r.pos;
   const isel=d.querySelector(".innsel"); isel.value=r.inn||""; isel.disabled=!FIELD9.includes(r.pos);
-  isel.onchange=()=>{ const was=r.inn==="split"; r.inn=isel.value; if(r.inn!=="split") r.pos2=""; changed(); if(was||r.inn==="split") renderTeam(ti); else updateStatus(ti); };
-  if(r.inn==="split"){
-    const ln=document.createElement("label"); ln.className="f inn innline";
-    ln.innerHTML=`<span>${POSMAP[r.pos]?.sh||""} 홀수회 → 짝수회</span><select id="ps2${ti}_${i}" aria-label="${i+1}번 타자 짝수회 수비 위치"><option value="">— 짝수회 수비 고르기</option>${FIELD9.map(k=>`<option value="${k}">${POSMAP[k].n} ${POSMAP[k].sh}</option>`).join("")}</select>`;
-    const s2=ln.querySelector("select"); s2.value=r.pos2||"";
-    s2.onchange=()=>{ r.pos2=s2.value; changed(); updateStatus(ti); };
+  const ex=extrasOf(r);
+  isel.value=r.inn||"";
+  isel.onchange=()=>{
+    if(isel.value==="add"){
+      isel.value=r.inn||"";
+      if(!r.inn && !ex.length) r.inn="odd";
+      ex.push({pos:"",inn:r.inn==="odd"?"even":(r.inn==="even"?"odd":"")});
+      changed(); renderTeam(ti);
+      setTimeout(()=>document.getElementById(`xp${ti}_${i}_${ex.length-1}`)?.focus(),0);
+      return;
+    }
+    r.inn=isel.value; changed(); updateStatus(ti);
+  };
+  ex.forEach((x,j)=>{
+    const ln=document.createElement("div"); ln.className="f inn innline xline";
+    ln.innerHTML=`<span>+ 수비</span><select id="xp${ti}_${i}_${j}" aria-label="${i+1}번 타자 추가 수비 위치"><option value="">— 자리 고르기</option>${FIELD9.map(k=>`<option value="${k}">${POSMAP[k].n} ${POSMAP[k].sh}</option>`).join("")}</select><select aria-label="${i+1}번 타자 추가 수비 이닝">${INN.filter(([v])=>v!=="add").map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select><button type="button" class="mini danger" aria-label="추가 수비 지우기">✕</button>`;
+    const [sp,si]=ln.querySelectorAll("select"); sp.value=x.pos||""; si.value=x.inn||"";
+    sp.onchange=()=>{ x.pos=sp.value; changed(); updateStatus(ti); };
+    si.onchange=()=>{ x.inn=si.value; changed(); updateStatus(ti); };
+    ln.querySelector("button").onclick=()=>{ ex.splice(j,1); changed(); renderTeam(ti); };
     d.appendChild(ln);
-  }
+  });
   const applyP=()=>{ const p=findPlayer(nm.value); if(!p) return; if(p.no){r.no=p.no; no.value=p.no;} if(!r.pos){ r.pos=pickPos(ti,p,r); ps.value=r.pos; updateStatus(ti);} changed(); };
   nm.oninput=()=>{r.name=nm.value; changed(); if(findPlayer(nm.value) && !r.no) applyP();};
   nm.addEventListener("click",()=>{ if(nm.readOnly) openPicker(ti,i); });
@@ -725,7 +748,7 @@ function rowEl(ti,i){
       if(!o.inn && !r.inn){ o.inn="odd"; r.inn="even"; }
       else if(o.inn==="odd" && !r.inn) r.inn="even";
       else if(o.inn==="even" && !r.inn) r.inn="odd"; }
-    if(!FIELD9.includes(r.pos)){ r.inn=""; r.pos2=""; }
+    if(!FIELD9.includes(r.pos)){ r.inn=""; r.extra=[]; }
     changed(); renderTeam(ti);
   };
   if(selMode[ti]){
@@ -742,7 +765,7 @@ function rowEl(ti,i){
 function updateStatus(ti){
   const el=document.getElementById("st"+ti); if(!el) return;
   const cov={}; FIELD9.forEach(k=>cov[k]=Array(10).fill(0));
-  S.teams[ti].rows.forEach(r=>{ if(FIELD9.includes(r.pos)) innSet(r.inn).forEach(n=>cov[r.pos][n]++); if(r.inn==="split" && FIELD9.includes(r.pos2)) innSet("even").forEach(n=>cov[r.pos2][n]++); });
+  S.teams[ti].rows.forEach(r=>{ if(FIELD9.includes(r.pos)) innSet(r.inn).forEach(n=>cov[r.pos][n]++); extrasOf(r).forEach(x=>{ if(FIELD9.includes(x.pos)) innSet(x.inn).forEach(n=>cov[x.pos][n]++); }); });
   el.innerHTML="";
   const add=(cls,t)=>{const c=document.createElement("span"); c.className="chip"+(cls?" "+cls:""); c.textContent=t; el.appendChild(c);};
   const rng=a=>a.length===9?"":` ${a.join("·")}회`;
@@ -752,6 +775,10 @@ function updateStatus(ti){
     if(empty.length){ ok=false; add("miss",POSMAP[k].ko+(empty.length===9?" 비어 있음":rng(empty)+" 비어 있음")); }
     if(dup.length){ ok=false; add("dup",POSMAP[k].ko+" 중복"+rng(dup)); }
   });
+  S.teams[ti].rows.forEach(r=>{ if(!FIELD9.includes(r.pos)) return; const xs=extrasOf(r).filter(x=>FIELD9.includes(x.pos)); if(!xs.length) return;
+    const cnt=Array(10).fill(0); [{pos:r.pos,inn:r.inn},...xs].forEach(x=>innSet(x.inn).forEach(n=>cnt[n]++));
+    const bad=[]; for(let n=1;n<=9;n++) if(cnt[n]>1) bad.push(n);
+    if(bad.length){ ok=false; add("dup",`${r.name||"이름 없음"} ${bad.join("·")}회 두 자리`); } });
   if(ok) add("","수비 9자리 모든 이닝 배치됨");
 }
 
@@ -907,11 +934,11 @@ function drawLineup(ctx,ti,x,y,w,n,ROW,TEAM_H,COL_H){
       if(fld){ ctx.fillStyle=c.main; ctx.fillRect(bx,by,B,B); }
       else { ctx.strokeStyle=c.main; ctx.lineWidth=2; ctx.strokeRect(bx+1,by+1,B-2,B-2); }
       txt(ctx,p.n,bx+B/2,mid+1,T4,700,fld?"#fff":c.main,"center");
-      const p2=(fld&&r.inn==="split")?POSMAP[r.pos2||""]:null;
-      if(p2){
-        const label=narrow?`${p.sh}→${p2.k?p2.sh:"?"}`:`${p.ko} → ${p2.k?p2.ko:"?"}`;
-        ctx.fillStyle=INK; fit(ctx,label,cols[3].px-B-34-(narrow?0:110),T3,500); ctx.textAlign="left"; ctx.fillText(label,bx+B+14,mid);
-        if(!narrow){ const lw3=ctx.measureText(label).width; txt(ctx,"홀/짝",bx+B+14+lw3+12,mid,T3,500,SUB); }
+      const xs=fld?extrasOf(r).filter(x=>FIELD9.includes(x.pos)):[];
+      if(xs.length){
+        const sh=(k,inn)=>{ const q=POSMAP[k]; const s=innShort(inn); return (narrow?q.sh:q.ko)+(s?" "+(narrow?s.replace("수회",""):s):""); };
+        const label=[sh(r.pos,r.inn),...xs.map(x=>sh(x.pos,x.inn))].join(" · ");
+        ctx.fillStyle=INK; fit(ctx,label,cols[3].px-B-30,T3,500); ctx.textAlign="left"; ctx.fillText(label,bx+B+14,mid);
       } else {
       const inn=(fld&&r.inn)?INNSHORT[r.inn]:"";
       if(inn && narrow){ txt(ctx,inn.replace("수회","수"),bx+B+14,mid,T3,500,SUB); }
@@ -958,7 +985,7 @@ function drawField(ctx,x,y,s){
   ctx.restore();
 
   const teams = S.mode==="scrimmage" ? [0,1] : [0];
-  const who = teams.map(ti=>{ const m={}; S.teams[ti].rows.forEach((r,i)=>{ if(r.pos && FIELD9.includes(r.pos)) (m[r.pos]=m[r.pos]||[]).push({...r,ord:i+1,inn:r.inn==="split"?"odd":r.inn}); if(r.inn==="split" && FIELD9.includes(r.pos2)) (m[r.pos2]=m[r.pos2]||[]).push({...r,ord:i+1,inn:"even"}); }); return m; });
+  const who = teams.map(ti=>{ const m={}; S.teams[ti].rows.forEach((r,i)=>{ if(r.pos && FIELD9.includes(r.pos)) (m[r.pos]=m[r.pos]||[]).push({...r,ord:i+1}); if(FIELD9.includes(r.pos)) extrasOf(r).forEach(x=>{ if(FIELD9.includes(x.pos)) (m[x.pos]=m[x.pos]||[]).push({...r,ord:i+1,inn:x.inn}); }); }); return m; });
   const two=teams.length===2;
   const tw=290, sh=38;
   FIELD9.forEach(k=>{
