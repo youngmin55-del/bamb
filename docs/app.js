@@ -286,8 +286,10 @@
         앱 설치와 알림은 ${isIOS ? 'Safari' : 'Chrome'}에서만 돼요.
         ${isIOS ? '오른쪽 아래 <b style="display:inline">⋯</b> → <b style="display:inline">다른 브라우저로 열기</b>(Safari)를 눌러 주세요.' : ''}
         <div class="row"><button class="btn small" id="openExt">${isIOS ? 'Safari' : 'Chrome'}로 열기</button></div></div>`;
-    } else if (!standalone) {
-      h += installGuide(true);
+    } else if (!standalone && (isIOS || isAndroid)) {
+      h += token
+        ? `<div class="notice slim"><b>${ic('phone')} 홈 화면에 설치하면 알림을 받을 수 있어요</b><button class="linkbtn" id="goInstall">설치 방법 보기 ›</button></div>`
+        : installGuide(true);
     }
   if (token && !inApp) {
       if (isIOS && !standalone) {
@@ -371,7 +373,7 @@
   // 앱을 열 때 기기 상태를 서버에 남김 → 관리 화면 '알림 점검'에 표시
   function reportClient() {
     const info = { os: isIOS ? '아이폰' : isAndroid ? '안드로이드' : 'PC', sa: !!standalone, inapp: !!inApp,
-      perm: pushOK ? Notification.permission : '지원 안 함', v: 29 };
+      perm: pushOK ? Notification.permission : '지원 안 함', v: 30 };
     api('report_client', { p_token: token, p_info: info }).catch(() => {});
   }
   async function syncPush() {
@@ -445,15 +447,59 @@
       <span class="mr">기록 ›</span></button>`;
   }
 
+  // ---------- 월간 달력 (투표 탭 맨 위) ----------
+  let calYM = null;   // 'YYYY-MM'
+  const kstYMD = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+  function monthCal() {
+    const today = kstYMD(now());
+    if (!calYM) calYM = today.slice(0, 7);
+    const [y, m] = calYM.split('-').map(Number);
+    const first = new Date(Date.UTC(y, m - 1, 1)), days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const evs = {};
+    [...(state.history || []).map((g) => ({ ...g, past: true })), ...state.games].forEach((g) => { (evs[g.game_date] = evs[g.game_date] || []).push(g); });
+    let cells = '';
+    for (let i = 0; i < first.getUTCDay(); i++) cells += '<div class="cd blank"></div>';
+    for (let d = 1; d <= days; d++) {
+      const key = `${calYM}-${String(d).padStart(2, '0')}`, dow = (first.getUTCDay() + d - 1) % 7;
+      const list = evs[key] || [];
+      const chips = list.map((g) => {
+        const t = typeOf(g), my = splitVotes(g).my;
+        return `<span class="ev ${t.c}${g.past ? ' past' : ''}${my === 'yes' ? ' me' : ''}">${g.start_time ? g.start_time.slice(0, 5) : t.t}</span>`;
+      }).join('');
+      cells += `<div class="cd${key === today ? ' today' : ''}${list.length ? ' has' : ''}${dow === 0 ? ' sun' : dow === 6 ? ' sat' : ''}" ${list.length ? `data-day="${key}"` : ''}><b>${d}</b>${chips}</div>`;
+    }
+    const cnt = Object.keys(evs).filter((k) => k.startsWith(calYM)).reduce((a, k) => a + evs[k].length, 0);
+    return `<section class="card mcal">
+      <div class="mhead"><button class="mnav" data-mv="-1" aria-label="이전 달">‹</button>
+        <b>${y}년 ${m}월</b><span class="meta">일정 ${cnt}개</span>
+        <button class="mnav" data-mv="1" aria-label="다음 달">›</button></div>
+      <div class="mgrid">${W.map((w, i) => `<div class="wd${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}">${w}</div>`).join('')}${cells}</div>
+      <div class="mleg"><span class="ev tg">경기</span><span class="ev tp">연습</span><span class="ev to">기타</span><span class="ev tg me">내가 참석</span><span class="ev tg past">지난 일정</span></div>
+    </section>`;
+  }
+  function bindMonthCal() {
+    $$('.mnav').forEach((b) => b.addEventListener('click', () => {
+      const [y, m] = calYM.split('-').map(Number), d = new Date(Date.UTC(y, m - 1 + Number(b.dataset.mv), 1));
+      calYM = d.toISOString().slice(0, 7); render();
+    }));
+    $$('.mcal [data-day]').forEach((c) => c.addEventListener('click', () => {
+      const g = state.games.find((x) => x.game_date === c.dataset.day);
+      if (g) { document.getElementById('g' + g.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      else { tab = 'rec'; render(); window.scrollTo(0, 0); toast('지난 일정은 기록 탭에서 볼 수 있어요'); }
+    }));
+    $('#goInstall')?.addEventListener('click', () => { tab = 'me'; render(); setTimeout(() => document.querySelector('.ig, details')?.scrollIntoView({ block: 'center' }), 50); });
+  }
+
   function renderVote() {
     const games = state.games;
     if (!games.length) {
-      $('#view').innerHTML = motiveStrip() + `<div class="empty">예정된 일정이 없어요<br><small>${state.me.is_admin ? '관리 탭에서 투표를 올려 주세요' : '운영진이 투표를 올리면 알려드릴게요'}</small></div>`;
+      $('#view').innerHTML = monthCal() + motiveStrip() + `<div class="empty">예정된 일정이 없어요<br><small>${state.me.is_admin ? '관리 탭에서 투표를 올려 주세요' : '운영진이 투표를 올리면 알려드릴게요'}</small></div>`;
     } else {
-      $('#view').innerHTML = motiveStrip() + calPrompt() + games.map((g, i) => gameCard(g, i)).join('');
+      $('#view').innerHTML = monthCal() + motiveStrip() + calPrompt() + games.map((g, i) => gameCard(g, i)).join('');
       loadWeather(games);
     }
     $('#goRec')?.addEventListener('click', () => { tab = 'rec'; render(); window.scrollTo(0, 0); });
+    bindMonthCal();
     bindCal();
     $$('.choice').forEach((b) => b.addEventListener('click', () => vote(Number(b.dataset.g), b.dataset.s)));
     $$('.proxy button').forEach((b) => b.addEventListener('click', () => proxyVote(Number(b.dataset.g), Number(b.dataset.m), b.dataset.s || null)));
@@ -557,7 +603,7 @@
     if (closed) {
       // 투표 마감 → 결과 화면
       const ok = by.yes.length >= (g.min_players || 9);
-      return `<section class="card game result" ${fade}>
+      return `<section class="card game result" id="g${g.id}" ${fade}>
         <div class="rbadge">${ic('list')} 투표 결과 · 마감됨</div>
         ${head}
         <div class="rnum"><div><b>${by.yes.length}</b><span>참석</span></div><div><b>${by.no.length}</b><span>불참</span></div><div><b>${by.none.length}</b><span>미응답</span></div></div>
@@ -574,7 +620,7 @@
         ${proxy}
       </section>`;
     }
-    return `<section class="card game" ${fade}>
+    return `<section class="card game" id="g${g.id}" ${fade}>
       ${head}
       <div class="dl ${dl < 864e5 ? 'urgent' : ''}">투표 마감 ${fmtDT(g.deadline)} · ${leftStr(dl)}</div>
       <div class="choices two">
