@@ -97,3 +97,6 @@ supabase/schema.sql   데이터베이스 설정 (1단계)
 scripts/send-push.mjs 자동 알림 발송기
 .github/workflows/    30분마다 발송 + 월 1회 자동 실행 유지
 ```
+
+## 배포할 때
+화면을 바꾸면 `docs/version.json`의 v와 `app.js`의 APP_V를 같이 올리세요. 열려 있는 앱이 자동으로 새 버전을 받습니다.

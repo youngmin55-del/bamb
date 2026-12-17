@@ -4,13 +4,32 @@
   document.addEventListener('click', async (e) => {
     const b = e.target.closest && e.target.closest('#reloadBtn'); if (!b) return;
     b.classList.add('spin');
+    await hardReload();
+  });
+  // ---------- 새 버전 반영 ----------
+  // GitHub Pages는 화면 파일을 최대 10분 캐시함 → 주소에 시각을 붙여 캐시를 건너뛰고 새로 받음
+  const APP_V = 31;
+  async function hardReload() {
     try {
       const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update();
       if (self.caches) for (const k of await caches.keys()) await caches.delete(k);
     } catch (_) {}
-    location.reload();
-  });
+    const u = new URL(location.href); u.searchParams.set('_r', Date.now().toString(36));
+    location.replace(u.toString());
+  }
+  async function checkVersion() {
+    try {
+      const j = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json());
+      if (j.v > APP_V && sessionStorage.getItem('bamb_upd') !== String(j.v)) {
+        sessionStorage.setItem('bamb_upd', String(j.v));   // 같은 버전으로 무한 새로고침 방지
+        hardReload();
+      }
+    } catch (_) {}
+  }
+  checkVersion();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
   const C = self.APP_CONFIG || {};
+  try { const u0 = new URL(location.href); if (u0.searchParams.has('_r')) { u0.searchParams.delete('_r'); history.replaceState(null, '', u0); } } catch (_) {}
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -373,7 +392,7 @@
   // 앱을 열 때 기기 상태를 서버에 남김 → 관리 화면 '알림 점검'에 표시
   function reportClient() {
     const info = { os: isIOS ? '아이폰' : isAndroid ? '안드로이드' : 'PC', sa: !!standalone, inapp: !!inApp,
-      perm: pushOK ? Notification.permission : '지원 안 함', v: 30 };
+      perm: pushOK ? Notification.permission : '지원 안 함', v: 31 };
     api('report_client', { p_token: token, p_info: info }).catch(() => {});
   }
   async function syncPush() {
