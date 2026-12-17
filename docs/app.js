@@ -8,7 +8,7 @@
   });
   // ---------- 새 버전 반영 ----------
   // GitHub Pages는 화면 파일을 최대 10분 캐시함 → 주소에 시각을 붙여 캐시를 건너뛰고 새로 받음
-  const APP_V = 32;
+  const APP_V = 33;
   async function hardReload() {
     try {
       const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update();
@@ -392,7 +392,7 @@
   // 앱을 열 때 기기 상태를 서버에 남김 → 관리 화면 '알림 점검'에 표시
   function reportClient() {
     const info = { os: isIOS ? '아이폰' : isAndroid ? '안드로이드' : 'PC', sa: !!standalone, inapp: !!inApp,
-      perm: pushOK ? Notification.permission : '지원 안 함', v: 32 };
+      perm: pushOK ? Notification.permission : '지원 안 함', v: 33 };
     api('report_client', { p_token: token, p_info: info }).catch(() => {});
   }
   async function syncPush() {
