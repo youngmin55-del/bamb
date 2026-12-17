@@ -985,7 +985,7 @@ function drawField(ctx,x,y,s){
   ctx.restore();
 
   const teams = S.mode==="scrimmage" ? [0,1] : [0];
-  const who = teams.map(ti=>{ const m={}; S.teams[ti].rows.forEach((r,i)=>{ if(r.pos && FIELD9.includes(r.pos)) (m[r.pos]=m[r.pos]||[]).push({...r,ord:i+1}); if(FIELD9.includes(r.pos)) extrasOf(r).forEach(x=>{ if(FIELD9.includes(x.pos)) (m[x.pos]=m[x.pos]||[]).push({...r,ord:i+1,inn:x.inn}); }); }); return m; });
+  const who = teams.map(ti=>{ const m={}; S.teams[ti].rows.forEach((r,i)=>{ if(r.pos && FIELD9.includes(r.pos)) (m[r.pos]=m[r.pos]||[]).push({...r,ord:i+1}); if(FIELD9.includes(r.pos)) extrasOf(r).forEach(x=>{ if(FIELD9.includes(x.pos)) (m[x.pos]=m[x.pos]||[]).push({...r,ord:i+1,inn:x.inn}); }); }); Object.values(m).forEach(a=>a.sort((u,v)=>(innSet(u.inn)[0]-innSet(v.inn)[0])||(u.ord-v.ord))); return m; });
   const two=teams.length===2;
   const tw=290, sh=38;
   FIELD9.forEach(k=>{
