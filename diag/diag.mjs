@@ -26,3 +26,7 @@ for (const m of mem) {
 }
 console.log('\n[전체 기기 실패코드 분포]', JSON.stringify(subs.reduce((a, x) => { if (x.last_fail) { const k = host(x.endpoint) + ':' + x.fail_code; a[k] = (a[k] || 0) + 1; } return a; }, {})));
 console.log('[기기 종류]', JSON.stringify(subs.reduce((a, x) => ((a[host(x.endpoint)] = (a[host(x.endpoint)] || 0) + 1), a), {})));
+const U=(process.env.SUPABASE_URL||'').trim().replace(/\/$/,'');const K=(process.env.SUPABASE_SECRET_KEY||'').trim();
+const H={apikey:K,...(K.startsWith('eyJ')?{Authorization:'Bearer '+K}:{})};
+const b=await fetch(`${U}/rest/v1/broadcasts?select=id,game_id,title,body,member_id&id=gte.8`,{headers:H}).then(r=>r.json());
+for(const x of b) console.log('BC',x.id,x.game_id,x.member_id?'p':'all','title_len',[...x.title].length,'body_len',[...x.body].length,'bytes',Buffer.byteLength(x.title+x.body),'title=',x.member_id?'(개인)':x.title,'body=',x.member_id?'':x.body.replace(/\d{2,3}-\d{3,4}-\d{4}/g,'***'));
