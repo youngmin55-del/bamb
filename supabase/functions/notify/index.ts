@@ -24,10 +24,16 @@ type Sub = { endpoint: string; p256dh: string; auth: string };
 // 기기별 발송 결과 기록 (관리 화면 '알림 상태' 점검용)
 const mark = (endpoint: string, patch: Record<string, unknown>) =>
   rest(`push_subs?endpoint=eq.${encodeURIComponent(endpoint)}`, { method: 'PATCH', body: JSON.stringify(patch) }).catch(() => {});
+// Topic 헤더: 애플은 base64url로 '디코딩 가능한' 값만 받음 (길이 4k+1, 예: 'chg-9'는 BadWebPushTopic 400).
+// 태그를 SHA-256 → base64url 32자(4의 배수)로 바꿔 항상 유효하게.
+async function topicOf(tag: string) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(tag)));
+  return btoa(String.fromCharCode(...h)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, 32);
+}
 async function push(sub: Sub, payload: unknown, tag: string) {
   try {
     await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-      JSON.stringify(payload), { TTL: 60 * 60 * 12, urgency: 'high', topic: tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) });
+      JSON.stringify(payload), { TTL: 60 * 60 * 12, urgency: 'high', topic: await topicOf(tag) });
     await mark(sub.endpoint, { last_ok: new Date().toISOString(), fail_count: 0 });
     return 'ok';
   } catch (e) {
