@@ -8,7 +8,7 @@
   });
   // ---------- 새 버전 반영 ----------
   // GitHub Pages는 화면 파일을 최대 10분 캐시함 → 주소에 시각을 붙여 캐시를 건너뛰고 새로 받음
-  const APP_V = 35;
+  const APP_V = 36;
   async function hardReload() {
     try {
       const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update();
@@ -392,7 +392,7 @@
   // 앱을 열 때 기기 상태를 서버에 남김 → 관리 화면 '알림 점검'에 표시
   function reportClient() {
     const info = { os: isIOS ? '아이폰' : isAndroid ? '안드로이드' : 'PC', sa: !!standalone, inapp: !!inApp,
-      perm: pushOK ? Notification.permission : '지원 안 함', v: 35 };
+      perm: pushOK ? Notification.permission : '지원 안 함', v: 36 };
     api('report_client', { p_token: token, p_info: info }).catch(() => {});
   }
   async function syncPush() {
@@ -522,6 +522,7 @@
     bindCal();
     $$('.choice').forEach((b) => b.addEventListener('click', () => vote(Number(b.dataset.g), b.dataset.s)));
     $$('.proxy button').forEach((b) => b.addEventListener('click', () => proxyVote(Number(b.dataset.g), Number(b.dataset.m), b.dataset.s || null)));
+    $$('[data-nudge]').forEach((b) => b.addEventListener('click', () => nudge(Number(b.dataset.nudge), Number(b.dataset.n), b)));
     $$('[data-goedit]').forEach((b) => b.addEventListener('click', () => { editGameId = Number(b.dataset.goedit); tab = 'admin'; render(); window.scrollTo(0, 0); }));
   }
 
@@ -650,6 +651,7 @@
       <details class="names"><summary>참석 ${by.yes.length} · 불참 ${by.no.length} · 미응답 ${by.none.length} <u>명단</u></summary>
         ${group(by, 'yes', '참석')}${group(by, 'no', '불참')}${group(by, 'none', '미응답')}
       </details>
+      ${state.me.is_admin && by.none.length ? `<button class="nudge" data-nudge="${g.id}" data-n="${by.none.length}">${ic('mega')} 미응답 ${by.none.length}명에게 투표 독려 알림</button>` : ''}
       ${proxy}
     </section>`;
   }
@@ -665,6 +667,18 @@
     catch (e) { toast(e.message); }
     refresh();
   }
+  // 투표 독려: 이 일정에 아직 답 안 한 사람에게만 알림 (메시지는 서버에서 재밌는 문구 중 랜덤)
+  async function nudge(gid, n, btn) {
+    if (!confirm(`아직 투표 안 한 ${n}명에게 투표 독려 알림을 보낼까요?`)) return;
+    btn.disabled = true;
+    try {
+      const r = await api('admin_nudge', { p_token: token, p_game: gid });
+      if (!r.ok) toast(r.reason === 'RECENT' ? '방금 보냈어요. 10분 뒤에 다시 보낼 수 있어요' : r.reason === 'CLOSED' ? '마감된 투표예요' : '보내지 못했어요');
+      else toast(`${r.sent}명에게 보냈어요${r.no_device ? ` · ${r.no_device}명은 알림 미설정이라 카톡으로 알려주세요` : ''}`, 3500);
+    } catch (e) { toast(e.message); }
+    btn.disabled = false;
+  }
+
   async function proxyVote(gid, mid, s) {
     try { await api('admin_set_vote', { p_token: token, p_game: gid, p_member: mid, p_status: s }); toast('대리 응답 저장'); await refresh(); }
     catch (e) { toast(e.message); }

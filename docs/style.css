@@ -380,3 +380,9 @@ h2 .ic, .card > b .ic, .notice b .ic { color: var(--accent); margin-right: 2px; 
 .notice.slim b { margin: 0; font-size: 13.5px; }
 .notice.slim .linkbtn { margin: 0; white-space: nowrap; }
 .notice .fix b, .notice .fix li b { display: inline; margin: 0; }
+
+/* 투표 독려 버튼 (운영진, 평면) */
+.nudge { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 12px; padding: 11px 12px;
+  background: transparent; border: 1px solid var(--accent); border-radius: 12px; color: var(--accent); font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: none; }
+.nudge:active { background: rgb(var(--acc-rgb, 232 180 28) / .12); }
+.nudge:disabled { opacity: .5; }

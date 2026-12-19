@@ -362,6 +362,43 @@ begin
 end $$;
 
 
+-- 투표 독려: 운영진이 버튼을 누르면 그 일정에 아직 답하지 않은 사람에게만 알림 (메시지는 랜덤)
+create or replace function admin_nudge(p_token text, p_game bigint) returns json
+language plpgsql security definer set search_path = public as $$
+declare g games; lbl text; msgs text[][]; k int; n int := 0; nodev int := 0; tot int := 0; r record;
+begin
+  perform _admin(p_token);
+  select * into g from games where id = p_game;
+  if not found then raise exception 'NO_GAME'; end if;
+  if now() >= g.deadline then return json_build_object('ok', false, 'reason', 'CLOSED'); end if;
+  if exists (select 1 from broadcasts where game_id = g.id and member_id is not null
+               and title like '⚾%' and created_at > now() - interval '10 minutes') then
+    return json_build_object('ok', false, 'reason', 'RECENT');
+  end if;
+  lbl := _game_label(g) || ' ' || case when g.title in ('정기 경기', '경기') then '경기' else g.title end;
+  msgs := array[
+    ['⚾ 감독님 사인 나왔습니다!', lbl || E' 투표가 아직 비어 있어요.\n참석·불참 한 번만 눌러주세요 🙏'],
+    ['⚾ 투 스트라이크! 이제 투표할 차례', lbl || E' — 삼진 당하기 전에 투표 한 방 부탁드려요!'],
+    ['⚾ 라인업 카드에 빈칸이 있어요', lbl || E' 오시나요? 감독님이 연필 들고 기다리는 중 ✏️'],
+    ['⚾ 덕아웃에서 찾고 있어요', lbl || E' 투표 아직이시죠? 불참이어도 괜찮아요, 미응답만 아니면 OK!'],
+    ['⚾ 타임! 투표하고 가실게요', lbl || E' — 10초면 끝나요. 알림에서 바로 참석/불참 누르세요'],
+    ['⚾ 마지막 타석, 투표 부탁드려요', lbl || E' 인원 맞춰야 경기가 됩니다. 꾹 눌러주세요 💪']
+  ];
+  for r in select m.id, exists (select 1 from push_subs ps where ps.member_id = m.id) as dev
+             from members m
+            where m.active
+              and not exists (select 1 from votes v where v.game_id = g.id and v.member_id = m.id and v.status <> 'maybe')
+  loop
+    tot := tot + 1;
+    if not r.dev then nodev := nodev + 1; continue; end if;
+    k := 1 + floor(random() * array_length(msgs, 1))::int;
+    insert into broadcasts (game_id, title, body, member_id) values (g.id, msgs[k][1], msgs[k][2], r.id);
+    n := n + 1;
+  end loop;
+  if n > 0 then perform _kick_notify(); end if;
+  return json_build_object('ok', true, 'sent', n, 'total', tot, 'no_device', nodev);
+end $$;
+
 create or replace function admin_add_members(p_token text, p_names text) returns json
 language plpgsql security definer set search_path = public as $$
 declare item text; n text; ph text; added int := 0; updated int := 0;
@@ -522,7 +559,8 @@ begin
   for b in select * from broadcasts where sent_at is null and member_id is not null order by id loop
     update broadcasts set sent_at = p_now where id = b.id;
     return query select mm.token, ps.endpoint, ps.p256dh, ps.auth, b.title, b.body,
-                        'test-' || b.id, null::bigint, false, 'push', null::text
+                        case when b.game_id is null then 'test-' else 'nudge-' end || b.id,
+                        b.game_id, b.game_id is not null, 'push', null::text
                    from members mm join push_subs ps on ps.member_id = mm.id
                   where mm.id = b.member_id;
   end loop;
@@ -688,7 +726,7 @@ grant execute on function join_list(text), join_claim(text, bigint, text), app_s
   admin_update_member(text, bigint, text, boolean, boolean, boolean, text),
   admin_save_game(text, bigint, date, text, text, text, timestamptz, int, int, text),
   admin_delete_game(text, bigint), admin_set_vote(text, bigint, bigint, text),
-  report_client(text, jsonb), request_test_push(text),
+  report_client(text, jsonb), request_test_push(text), admin_nudge(text, bigint),
   admin_save_settings(text, text, text, int[], int, int), admin_year_stats(text, int)
 to anon, authenticated;
 grant execute on function claim_notifications(timestamptz, boolean) to service_role;
