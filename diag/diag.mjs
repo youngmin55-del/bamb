@@ -3,28 +3,26 @@ const U = (process.env.SUPABASE_URL || '').trim().replace(/\/$/, '');
 const K = (process.env.SUPABASE_SECRET_KEY || '').trim();
 const H = { apikey: K, ...(K.startsWith('eyJ') ? { Authorization: 'Bearer ' + K } : {}) };
 const get = (p) => fetch(`${U}/rest/v1/${p}`, { headers: H }).then((r) => r.json());
-const [mem, subs, logs, games, votes, settings] = await Promise.all([
-  get('members?select=id,back_no,active,role,claimed_at,created_at'),
-  get('push_subs?select=member_id,endpoint,created_at'),
-  get('notify_log?select=member_id,game_id,kind,sent_at&order=sent_at.desc&limit=2000'),
-  get('games?select=id,game_date,start_time,title,deadline,created_at&order=game_date'),
-  get('votes?select=*'),
-  get('settings?select=remind_hours,quiet_start,quiet_end,notify_url'),
+const [mem, subs, logs, bc] = await Promise.all([
+  get('members?select=id,back_no,active,claimed_at,last_seen,client'),
+  get('push_subs?select=member_id,endpoint,created_at,last_ok,last_fail,fail_code,fail_count'),
+  get('notify_log?select=member_id,kind,sent_at&order=sent_at.desc&limit=3000'),
+  get('broadcasts?select=id,member_id,created_at,sent_at&order=created_at.desc&limit=15'),
 ]);
 const host = (e) => { try { return new URL(e).host.replace(/^.*\.(push\.apple\.com|googleapis\.com|mozilla\.com|windows\.com)$/, '$1'); } catch { return '?'; } };
-console.log('설정', JSON.stringify(settings).replace(/"notify_url":"[^"]*"/, '"notify_url":"(있음)"'));
-console.log('일정', games.map((g) => `${g.id}:${g.game_date} ${g.start_time || ''} ${g.title} 마감${g.deadline}`).join(' | '));
-console.log('\n배번 | 활성 | 가입 | 기기수(종류) | 최근 알림기록 | 최근 투표');
-for (const m of mem.sort((a, b) => (a.back_no ?? 999) - (b.back_no ?? 999))) {
+const t = (x) => (x ? String(x).slice(5, 16) : '-');
+console.log('최근 브로드캐스트', JSON.stringify(bc.map((b) => [b.id, b.member_id ? 'p' : 'all', t(b.created_at), t(b.sent_at)])));
+const byDay = {}; for (const l of logs) { const k = `${String(l.sent_at).slice(5, 10)} ${l.kind}`; byDay[k] = (byDay[k] || 0) + 1; }
+console.log('날짜별 알림', JSON.stringify(byDay));
+console.log('\n[실패 상태 회원의 기기별 상세]');
+for (const m of mem) {
   const s = subs.filter((x) => x.member_id === m.id);
-  const l = logs.filter((x) => x.member_id === m.id);
-  const v = votes.filter((x) => x.member_id === m.id).sort((a, b) => String(b.updated_at).localeCompare(a.updated_at));
-  console.log([`#${m.back_no ?? '-'}(id${m.id})`, m.active ? 'O' : 'X', m.claimed_at ? m.claimed_at.slice(0, 16) : '미가입',
-    `${s.length}(${s.map((x) => host(x.endpoint) + '@' + String(x.created_at).slice(5, 16)).join(',')})`,
-    l[0] ? `${l.length}건 마지막 ${l[0].kind} ${String(l[0].sent_at).slice(5, 16)}` : '없음',
-    v[0] ? `${v.length}건 마지막 ${String(v[0].updated_at).slice(5, 16)}` : '없음'].join(' | '));
+  const ok = s.filter((x) => x.last_ok && (!x.last_fail || x.last_ok > x.last_fail)).length;
+  const fail = s.filter((x) => x.last_fail && (!x.last_ok || x.last_fail > x.last_ok)).length;
+  if (!(fail && !ok)) continue;
+  const c = m.client || {};
+  console.log(`#${m.back_no ?? '-'}(id${m.id}) ${c.os || '?'} sa=${c.sa} perm=${c.perm} v=${c.v} 접속=${t(m.last_seen)}`);
+  for (const x of s) console.log(`   ${host(x.endpoint)} 생성${t(x.created_at)} ok=${t(x.last_ok)} fail=${t(x.last_fail)} code=${x.fail_code} n=${x.fail_count}`);
 }
-const byKind = {};
-for (const l of logs) { const k = `${String(l.sent_at).slice(0, 10)} ${l.kind}`; byKind[k] = (byKind[k] || 0) + 1; }
-console.log('\n날짜별 알림 기록:', JSON.stringify(byKind, null, 0));
-console.log('\n구독 엔드포인트 종류:', JSON.stringify(subs.reduce((a, x) => ((a[host(x.endpoint)] = (a[host(x.endpoint)] || 0) + 1), a), {})));
+console.log('\n[전체 기기 실패코드 분포]', JSON.stringify(subs.reduce((a, x) => { if (x.last_fail) { const k = host(x.endpoint) + ':' + x.fail_code; a[k] = (a[k] || 0) + 1; } return a; }, {})));
+console.log('[기기 종류]', JSON.stringify(subs.reduce((a, x) => ((a[host(x.endpoint)] = (a[host(x.endpoint)] || 0) + 1), a), {})));
