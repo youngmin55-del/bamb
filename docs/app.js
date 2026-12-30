@@ -8,7 +8,7 @@
   });
   // ---------- 새 버전 반영 ----------
   // GitHub Pages는 화면 파일을 최대 10분 캐시함 → 주소에 시각을 붙여 캐시를 건너뛰고 새로 받음
-  const APP_V = 35;
+  const APP_V = 37;
   async function hardReload() {
     try {
       const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update();
@@ -392,7 +392,7 @@
   // 앱을 열 때 기기 상태를 서버에 남김 → 관리 화면 '알림 점검'에 표시
   function reportClient() {
     const info = { os: isIOS ? '아이폰' : isAndroid ? '안드로이드' : 'PC', sa: !!standalone, inapp: !!inApp,
-      perm: pushOK ? Notification.permission : '지원 안 함', v: 35 };
+      perm: pushOK ? Notification.permission : '지원 안 함', v: 37 };
     api('report_client', { p_token: token, p_info: info }).catch(() => {});
   }
   async function syncPush() {
@@ -747,7 +747,6 @@
     try { localStorage.setItem('bamb_theme', b.dataset.theme); } catch (_) {}
     location.reload();
   });
-  if ((localStorage.getItem('bamb_theme') || '2') === '1') { const l = document.getElementById('brandLogo'); if (l) l.src = 'icons/classic/icon-192.png'; }
   const canTheme = () => !!(state && state.me && state.me.name === '이영민');
   function bindCal() {
     $$('[data-cal]').forEach((a) => a.addEventListener('click', () => { calState.set('done'); setTimeout(() => render(), 800); }));
@@ -774,7 +773,7 @@
       </section>
       <section class="card"><h2>${ic('cal')} 캘린더 자동 연동 ${calState.get() === 'done' ? '<span class="tag ok">연결함</span>' : ''}</h2>${calButtons()}</section>
       ${canTheme() ? `<section class="card"><h2>${ic('palette')} 화면 색상</h2>
-        <div class="themes">${[['1', '클래식', '#111111', '#E8B41C'], ['2', '2027 우주', '#13203a', '#85ced1'], ['3', '2027 서프', '#fffdf8', '#3d7895']].map(([k, n, bg, ac]) =>
+        <div class="themes">${[['1', '미니멀', '#ffffff', '#1f1f1f'], ['2', '2027 우주', '#13203a', '#85ced1'], ['3', '2027 서프', '#fffdf8', '#3d7895']].map(([k, n, bg, ac]) =>
           `<button class="th ${(localStorage.getItem('bamb_theme') || '2') === k ? 'on' : ''}" data-theme="${k}"><i style="background:${bg};border-color:${ac}"><b style="background:${ac}"></b></i>${k}. ${n}</button>`).join('')}</div>
         <div class="meta" style="margin-top:8px">감독님 폰에서만 보이는 메뉴예요. 다른 팀원은 항상 2번으로 보여요.</div></section>` : ''}
       <section class="card"><h2>${ic('phone')} 앱 설치 방법</h2>${installGuide(false)}</section>
