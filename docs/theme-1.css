@@ -87,3 +87,15 @@ a.btn, a.cbtn, .calbtn, .cal a, .cal button { font-family: 'Orbit', sans-serif !
 .mgrid .cd b { color: var(--text); }
 .mgrid .cd.today { box-shadow: inset 0 0 0 1px var(--text) !important; outline: 0 !important; }
 .mgrid .cd.today b { color: var(--text) !important; }
+
+/* 달력: 주(週)마다 가는 선으로 줄 구분 */
+.mgrid { gap: 0 2px; }
+.mgrid .wd { border-bottom: 1px solid var(--text); padding-bottom: 6px; }
+.mgrid .cd { background: #fff !important; border-bottom: 1px solid var(--line); border-radius: 0 !important; padding: 6px 3px 8px; min-height: 58px; }
+.mgrid .cd.today { box-shadow: none !important; }
+.mgrid .cd.today b { display: inline-block; min-width: 20px; text-align: center; background: var(--text); color: #fff !important; }
+/* 일정 카드끼리도 확실히 구분 */
+.card.game { border-top: 1px solid #cfcfcf; }
+.mgrid { gap: 0 !important; }
+.mgrid > div:not(.wd) { border-bottom: 1px solid var(--line); min-height: 58px; }
+.mgrid > div { border-radius: 0 !important; }
